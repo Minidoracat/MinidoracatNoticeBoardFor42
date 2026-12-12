@@ -31,7 +31,7 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 | `TAB_HOVER_FILL` | 1 | 1 | 1 | 0.06 | 側欄列與浮窗按鈕 hover 填色 | 自訂，比選中更淡 |
 | `TAB_TEXT_SELECTED` | 1 | 1 | 1 | 1.0 | 側欄選中公告文字 | 同 TITLE_TEXT |
 | `TAB_TEXT_UNSELECTED` | 0.62 | 0.62 | 0.62 | 1.0 | 側欄未選中、已讀的公告與分類文字（未讀的公告列一律白字） | 原為 `ISRichTextPanel` `TEXT` 指令預設灰 0.7（ISRichTextPanel.lua:50-52）；方案 A 壓暗一階，讓未讀的白字分得出來 |
-| `ACCENT_AMBER` | 1 | 0.85 | 0.4 | 1.0 | 強調色（粗體、Toast 邊框、admin 按鈕圖示） | 與 MDParser 粗體映射 `<PUSHRGB:1,0.85,0.4>` 同值（ralplan 表格） |
+| `ACCENT_AMBER` | 1 | 0.85 | 0.4 | 1.0 | 強調色（粗體、Toast 邊框、目錄選中列左緣與游標框、搜尋目前這一筆外框、更新列外框、逾時時鐘圖示） | 與 MDParser 粗體映射 `<PUSHRGB:1,0.85,0.4>` 同值（ralplan 表格） |
 | `LINK` | 0.35 | 0.65 | 1.0 | 1.0 | 連結文字 | 自訂：與 amber/red 區隔的冷色；方案 A 加深一階，和白色內文拉開 |
 | `LINK_HOVER` | 0.65 | 0.85 | 1.0 | 1.0 | 連結 hover（加亮；1px 底線平常就有，色同當下的字色） | 自訂 |
 | `SEARCH_HIT_FILL` | 1 | 1 | 1 | 0.18 | 搜尋命中底色（畫在字的下面；目前這一筆另加 1px `ACCENT_AMBER` 外框） | 白色疊層族，比選中列的 `TAB_SELECTED_FILL`（0.12）深一階；不改字色——字色已帶粗體／連結／斜體／程式碼的語意。琥珀外框沿用選中列的「目前這一個」標記 |

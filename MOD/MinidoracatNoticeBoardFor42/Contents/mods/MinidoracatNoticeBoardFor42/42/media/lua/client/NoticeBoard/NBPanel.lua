@@ -1323,10 +1323,11 @@ function NBPanel:createChildren()
     -- 用左右箭頭、名稱在 tooltip）與清除搜尋；更新列：從頭閱讀。
     self.stripRowHeight = buttonHeight + STRIP_PAD * 2
     self.updateRowHeight = buttonHeight + STRIP_PAD * 4
-    -- 最小高：搜尋列、麵包屑、更新列同時出現時內文仍留三行（大字級時固定的 260 會把內文擠成 0）
+    -- 最小高：搜尋列、麵包屑、更新列同時出現時內文仍留三行（大字級時固定的 260 會把內文擠成 0）；
+    -- 10＝RichText 自己的 marginTop
     self.minimumHeight = math.max(MINIMUM_HEIGHT, contentY + self.stripRowHeight + self:breadcrumbHeight()
         + self.updateRowHeight + self.navHeight + self:resizeWidgetHeight()
-        + getTextManager():getFontHeight(UIFont.NewSmall) * 3)
+        + getTextManager():getFontHeight(UIFont.NewSmall) * 3 + 10)
     if self.height < self.minimumHeight then
         self:setHeight(self.minimumHeight)
     end
@@ -1915,6 +1916,9 @@ function NBPanel:renderSelected(markRead)
     -- 讀剛被更新的這篇（從頭閱讀、重開面板、換篇再回來）一律從開頭讀起，不跳搜尋命中
     local readingUpdate = markRead and self.updatedFileId == entry.id
     local resetScroll = self.lastRenderedFileId ~= entry.id or readingUpdate
+    if readingUpdate then
+        self.searchHitsFileId = nil -- 搜尋位置也從第一筆算，不接續舊版的第 N 筆
+    end
     local ok, renderError = pcall(function()
         local parsed = Parser.parse(entry.file.content)
         local rendered = self:preflightImages(parsed)
@@ -3347,9 +3351,17 @@ function NBPanel:drawSearchStrip()
         else
             status = getText("IGUI_MinidoracatNB_SearchNoHitHere")
         end
-        -- 先替筆數狀態留位，查詢字截在剩下的寬度（至少半條），長查詢字不會把狀態整段擠掉
+        -- 查詢字至少半條，狀態用剩下的（截短）。第幾筆／共幾筆的數字不能被截：整段放得下（查詢字
+        -- 至少留三分之一）就整段，否則改寫成 N/M，查詢字用其餘的寬度
         local statusWidth = getTextManager():MeasureStringX(UIFont.NewSmall, status) + SEARCH_ICON_GAP * 2
         local activeWidth = math.max(math.floor(available / 2), available - statusWidth)
+        if matched > 0 and total > 0 then
+            if available - statusWidth < math.floor(available / 3) then
+                status = tostring(self.searchHitIndex) .. "/" .. tostring(total)
+                statusWidth = getTextManager():MeasureStringX(UIFont.NewSmall, status) + SEARCH_ICON_GAP * 2
+            end
+            activeWidth = math.max(0, available - statusWidth)
+        end
         local active = truncateToWidth(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
             UIFont.NewSmall, activeWidth)
         local offset = getTextManager():MeasureStringX(UIFont.NewSmall, active) + SEARCH_ICON_GAP * 2
@@ -3579,9 +3591,10 @@ end
 function NBPanel:setSnapshot(snapshot, preferredId, changed)
     self.snapshot = snapshot
     if changed == nil then
-        -- 整份快照都是新的（換語言）：舊語言的更新提示與捲動位置都不屬於新內容
+        -- 整份快照都是新的（換語言）：舊語言的更新提示、捲動與搜尋位置都不屬於新內容
         self.updatedFileId = nil
         self.lastRenderedFileId = nil
+        self.searchHitsFileId = nil
     end
     -- 選取以**裸檔名**保存：分類只是顯示上的分組，公告換了目錄仍是同一份公告。
     local targetId = preferredId or self.selectedFileId
@@ -3624,8 +3637,8 @@ function NBPanel:update()
     ISCollapsableWindowJoypad.update(self)
     if not self:getIsVisible() or self.isCollapsed then
         -- 收合、或被 Toggle UI 直接藏起來時輸入框若還聚焦，遊戲按鍵會一直被擋；手把與鍵盤焦點
-        -- 留在看不見的面板上也一樣。這兩條路不經 setVisible，所以設定／管理視窗與試聽也在這裡收：
-        -- 進入隱藏時各做一次
+        -- 留在看不見的面板上也一樣。這兩條路不經 setVisible，所以試聽與子視窗也在這裡收（進入隱藏時
+        -- 各做一次）：收合時關掉設定／管理視窗；Toggle UI 已經把它們一起藏起來，只補存還沒結算的音量
         if not self.searchFocusReleased then
             NBPanel.stopVoicePreview()
             self:releaseSearchFocus()
@@ -3672,6 +3685,9 @@ end
 
 -- 設定／管理視窗錨在面板上，面板關了或收合時它們不該留在畫面上
 function NBPanel.closeChildWindows()
+    if NBSettings and NBSettings.settle then
+        NBSettings.settle()
+    end
     if NBSettings and NBSettings.close then
         NBSettings.close()
     end
@@ -3681,7 +3697,8 @@ function NBPanel.closeChildWindows()
 end
 
 -- 點面板會把它提到最上層（onFocus -> bringToTop，UIElement.java:1056-1065）；開著的設定／管理視窗
--- 跟著再提上來，不被面板蓋住。同一幀的 bringToTop 依呼叫順序搬，所以它們落在面板之上。
+-- 跟著再提一次，不被面板蓋住。UIManager 把同一批要置頂的元件照原本在清單裡的順序搬到最後
+-- （UIManager.java:543-557），視窗比面板晚加入清單，所以仍在面板之上。
 function NBPanel:bringToTop()
     ISCollapsableWindowJoypad.bringToTop(self)
     if NBSettings and NBSettings.raise then
@@ -3690,6 +3707,16 @@ function NBPanel:bringToTop()
     if NBAdmin and NBAdmin.raise then
         NBAdmin.raise()
     end
+end
+
+-- 未釘選時原版在滑鼠移出後累加 collapseCounter 自動收合（ISCollapsableWindow.lua:237-245），收合又會
+-- 關掉設定／管理視窗與確認框：它們開著時，滑鼠移到它們上面操作不算離開面板
+function NBPanel:onMouseMoveOutside(dx, dy)
+    if (NBSettings and NBSettings.isOpen and NBSettings.isOpen())
+        or (NBAdmin and NBAdmin.isOpen and NBAdmin.isOpen()) then
+        self.collapseCounter = 0
+    end
+    ISCollapsableWindowJoypad.onMouseMoveOutside(self, dx, dy)
 end
 
 -- 預設尺寸抽成共用函式：開窗與「恢復預設大小」必須用同一份計算，

@@ -375,6 +375,19 @@ do
     checkEqual(w.ddActor:getSelected(), stored, "聲音選單回到存的聲音")
     checkEqual(calls.previews, previews2 + 1, "並試聽一次")
     w.ddLang:setSelected("CH")
+    -- 存檔失敗後照提示重選同一個聲音：再存一次並試聽（框架選同值不回呼，NBSettings 自己接）
+    local other = Options.VOICE_ACTORS[1] == Options.voiceActor() and Options.VOICE_ACTORS[2]
+        or Options.VOICE_ACTORS[1]
+    dropRows = true
+    w.ddActor:setSelected(other)
+    checkEqual(lastToast(), "IGUI_MinidoracatNB_VoiceActorSaveFailed", "聲音存檔失敗跳提示")
+    dropRows = false
+    local saves4, previews4, toasts4 = saves, calls.previews, #toasts
+    w.ddActor:setSelected(other)
+    check(saves == saves4 + 1 and ini.voice_actor ~= nil, "重選同一個聲音：再存一次")
+    check(calls.previews == previews4 + 1 and #toasts == toasts4, "重選同一個聲音：存成功、試聽一次")
+    w.ddActor:setSelected(other, true)
+    checkEqual(saves, saves4 + 1, "程式同步選單（silent）不觸發存檔")
 
     -- 顯示：入口開關與還原大小
     local applied = calls.applied
@@ -400,6 +413,21 @@ do
     w.volume:setValue(20)
     w:setVisible(false)
     checkEqual(saves, saves3 + 1, "直接 setVisible(false) 也補存")
+
+    -- Toggle UI 把視窗一起藏起來（不經 setVisible）：面板的收尾呼叫 settle，補存不試聽；介面回來也不試聽
+    NBSettings.toggle(panel, nil)
+    w = added[#added]
+    local saves5, previews5 = saves, calls.previews
+    w.volume:setValue(55)
+    w.getIsVisible = function() return false end
+    NBSettings.settle()
+    checkEqual(saves, saves5 + 1, "Toggle UI 藏起來時補存一次")
+    check(ini.sound_volume:find("|55$") ~= nil and calls.previews == previews5, "補存 55、不試聽")
+    w.getIsVisible = nil
+    nowMs = nowMs + 400
+    frame(w)
+    check(saves == saves5 + 1 and calls.previews == previews5, "介面回來後不再存檔或試聽")
+    NBSettings.close()
 
     -- toggle：開著就關
     NBSettings.toggle(panel, nil)

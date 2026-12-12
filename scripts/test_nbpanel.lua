@@ -2604,6 +2604,17 @@ end)()
     READ_MARKS = {}
     panel:setSnapshot(snapshot, nil, { rule2 = true })
     check(#READ_MARKS == 0 and panel:isShowingUpdate(), "收合時被更新：不標已讀、更新列留著")
+    -- 收合中選的那篇被刪：退回預設的那篇，一樣不替玩家標已讀
+    local withoutRule2 = { sid = snapshot.sid, categories = snapshot.categories, files = {} }
+    for index = 1, #snapshot.files do
+        if snapshot.files[index].id ~= "rule2" then
+            withoutRule2.files[#withoutRule2.files + 1] = snapshot.files[index]
+        end
+    end
+    panel:setSnapshot(withoutRule2, nil, {})
+    check(panel.selectedFileId ~= nil and panel.selectedFileId ~= "rule2" and #READ_MARKS == 0,
+        "收合中選的那篇被刪：改選預設那篇但不標已讀")
+    panel:setSnapshot(snapshot, "rule2", {})
     panel.isCollapsed = false
     -- 換語言（changed = nil）：舊語言的更新提示不帶到新內容
     panel:setSnapshot(snapshot, nil, nil)
@@ -3040,6 +3051,19 @@ end)()
     navPanel:onSearchEnter()
     checkEqual(navPanel.selectedFileId, "long", "命中公告只有一份：走到頭留在這份")
     checkEqual(navPanel.searchHitIndex, 1, "走到頭繞回第一筆")
+    -- 搜尋中讀被更新的這篇：從開頭讀，搜尋位置回到第一筆（不接續舊版的第 N 筆、不跳去命中處）
+    navPanel:onSearchEnter()
+    checkEqual(navPanel.searchHitIndex, 2, "前提：停在第二筆")
+    navPanel.updatedFileId = "long"
+    scrolls = {}
+    navPanel:selectFile("long", true)
+    check(navPanel.searchHitIndex == 1 and scrolls[#scrolls] == 0,
+        "搜尋中讀更新的這篇：捲回開頭、搜尋位置回到第一筆")
+    -- 換語言（changed＝nil）：同檔名的另一份內容從第一筆開始，捲到第一筆
+    navPanel:onSearchEnter()
+    checkEqual(navPanel.searchHitIndex, 2, "前提：又停在第二筆")
+    navPanel:setSnapshot(navPanel.snapshot, nil, nil)
+    checkEqual(navPanel.searchHitIndex, 1, "換語言：搜尋位置從第一筆開始")
 
     -- Shift+Enter：第一份的第一筆往前，繞回最後一份的最後一筆。
     local backPanel = newPanel({ sid = "s", files = {
@@ -3807,6 +3831,30 @@ end)()
     check(pcall(panel.bringToTop, panel), "raising works without the side windows")
     panel.getIsVisible = nil
 
+    -- 未釘選自動收合（原版 onMouseMoveOutside）：設定／管理視窗開著時滑鼠在面板外不收合，都關了才收
+    do
+        -- harness 的基底沒有這個方法：照原版 ISCollapsableWindow.lua:237-245 的累加與門檻放一個替身
+        ISCollapsableWindowJoypad.onMouseMoveOutside = function(self)
+            if not self.pin and self:getMouseX() < 0 then
+                self.collapseCounter = self.collapseCounter + 1
+                if self.collapseCounter > 20 and not self.isCollapsed then
+                    self.isCollapsed = true
+                end
+            end
+        end
+        local settingsOpen = true
+        _G.NBSettings = { isOpen = function() return settingsOpen end, close = function() end }
+        panel.pin, panel.isCollapsed, panel.collapseCounter = false, false, 0
+        panel.getMouseX = function() return -5 end
+        for _ = 1, 30 do panel:onMouseMoveOutside(1, 0) end
+        checkEqual(panel.isCollapsed, false, "設定視窗開著：滑鼠移到面板外不自動收合")
+        settingsOpen = false
+        for _ = 1, 30 do panel:onMouseMoveOutside(1, 0) end
+        checkEqual(panel.isCollapsed, true, "視窗都關了：照原版自動收合")
+        _G.NBSettings, ISCollapsableWindowJoypad.onMouseMoveOutside = nil, nil
+        panel.getMouseX, panel.isCollapsed, panel.pin = nil, false, true
+    end
+
     -- Java visibility changes do not call NBPanel:setVisible.
     local visible = true
     panel.getIsVisible = function() return visible end
@@ -4225,6 +4273,22 @@ end
     panel:setSearchQuery("notice")
     click(panel.navNextButton)
     checkEqual(panel.selectedFileId, "n3", "搜尋中的下一則＝第一筆命中")
+    -- 本篇有命中＋長查詢字：第幾筆、共幾筆兩個數字都完整畫出（放不下全文就改 N/M），不被查詢字截掉
+    do
+        local total = #panel.searchHits
+        check(total > 0, "前提：n3 有命中")
+        panel.searchDisplayQuery = string.rep("x", 300)
+        panel.searchStripCache = nil
+        summary = {}
+        panel:drawSearchStrip()
+        local status = summary[2] and summary[2].text or ""
+        local index = tostring(panel.searchHitIndex)
+        check(status == "[IGUI_MinidoracatNB_SearchHitPosition:" .. index .. "," .. total .. "]"
+            or status == index .. "/" .. total, "長查詢字：第幾筆與共幾筆都完整（" .. status .. "）")
+        check(summary[2] and summary[2].x + 8 * #status <= panel.searchPrevHitButton.x, "狀態不壓上一筆鈕")
+        panel.searchDisplayQuery = "notice"
+        panel.searchStripCache = nil
+    end
     checkEqual(panel.navPositionText, "[IGUI_MinidoracatNB_NavPosition:1,2]", "位置字的分母換成命中數")
     click(panel.navNextButton)
     checkEqual(panel.selectedFileId, "o1", "搜尋中的下一則跳過沒命中的公告")

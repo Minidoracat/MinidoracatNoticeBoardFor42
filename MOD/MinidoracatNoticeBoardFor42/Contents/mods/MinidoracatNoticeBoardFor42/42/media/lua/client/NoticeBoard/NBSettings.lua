@@ -277,6 +277,16 @@ local function create(UI, panel)
         selected = Client.getVoiceLanguagePreference() })
     local ddActor = UI.Dropdown.new({ theme = theme, options = actorOptions, onChange = onVoiceActor,
         selected = actorSelection(), placeholder = NBPanel.voiceChoiceLabel("chime") })
+    -- picking the shown voice again saves and plays it again (retries a failed save, as the toast says);
+    -- the framework skips same-value picks without calling onChange
+    local pickActor = ddActor.setSelected
+    ddActor.setSelected = function(dd, id, silent)
+        if not silent and id ~= nil and id == dd:getSelected() and dd.target then
+            onVoiceActor(dd.target, id)
+            return
+        end
+        pickActor(dd, id, silent)
+    end
     local btnReset = UI.Button.new({ title = getText("IGUI_MinidoracatNB_ResetSize"), theme = theme,
         onClick = onResetSize })
     local title = getText("IGUI_MinidoracatNB_SettingsTitle")
@@ -353,6 +363,14 @@ end
 
 function NBSettings.isOpen()
     return win ~= nil and win:getIsVisible()
+end
+
+-- Toggle UI hides this window without setVisible (ISUIHandler.setVisibleAllUI), so the hook never runs:
+-- NBPanel's hide path calls this to save an unsettled volume now instead of playing it when the UI returns
+function NBSettings.settle()
+    if win and win._volumeAt then
+        commitVolume(win, false)
+    end
 end
 
 function NBSettings.close()
