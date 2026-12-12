@@ -21,29 +21,30 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 
 | Token | r | g | b | a | 用途 | 出處/依據 |
 |---|---|---|---|---|---|---|
-| `BG_PANEL` | 0 | 0 | 0 | 0.8 | 主面板背景 | `ISCollapsableWindow:new` 預設 `backgroundColor`（ISCollapsableWindow.lua:374） |
+| `BG_WINDOW` | 0 | 0 | 0 | 1.0 | 主面板背景（不透明：遊戲畫面不透出來，長文好讀） | 方案 A（2026-12-12）；原本用 `BG_PANEL` |
+| `BG_PANEL` | 0 | 0 | 0 | 0.8 | 浮鈕底等半透明小元件 | `ISCollapsableWindow:new` 預設 `backgroundColor`（ISCollapsableWindow.lua:374） |
 | `BORDER` | 0.4 | 0.4 | 0.4 | 1.0 | 面板/分隔線/未選取邊框 | `ISCollapsableWindow:new` 預設 `borderColor`（:373）、`ISTabPanel:new`（:622） |
 | `TITLE_TEXT` | 1 | 1 | 1 | 1.0 | 標題列文字 | `ISCollapsableWindow:prerender` `drawTextCentre(self.title,...,1,1,1,1,...)`（:174） |
-| `TITLEBAR_FILL` | 1 | 1 | 1 | 0.10 | 標題列疊色（畫在 `BG_PANEL` 面板底之上、`nb_roundtop_fill` 上圓下直） | 取代原生 `Panel_TitleBar.png` 灰階漸層（直角條與 r=6 相衝）。與側欄共用的 `TAB_SELECTED_FILL`(0.12)／`TAB_HOVER_FILL`(0.06) 同屬白色疊層族 |
+| `TITLEBAR_FILL` | 1 | 1 | 1 | 0.10 | 標題列疊色（畫在 `BG_WINDOW` 面板底之上、`nb_roundtop_fill` 上圓下直） | 取代原生 `Panel_TitleBar.png` 灰階漸層（直角條與 r=6 相衝）。與側欄共用的 `TAB_SELECTED_FILL`(0.12)／`TAB_HOVER_FILL`(0.06) 同屬白色疊層族 |
 | `TAB_TRAY_BG` | 0 | 0 | 0 | 0.5 | 工具列與文件樹背景（比面板底稍淺，做出「凹槽」層次） | 對照 `SurvivalGuide.listBox.backgroundColor`（SurvivalGuide.lua:46）；token 名保留以免三個 UI 檔分叉 |
 | `TAB_SELECTED_FILL` | 1 | 1 | 1 | 0.12 | 側欄選中公告填色 | 自訂，弱化版白色高亮，避免刺眼 |
 | `TAB_HOVER_FILL` | 1 | 1 | 1 | 0.06 | 側欄列與浮窗按鈕 hover 填色 | 自訂，比選中更淡 |
 | `TAB_TEXT_SELECTED` | 1 | 1 | 1 | 1.0 | 側欄選中公告文字 | 同 TITLE_TEXT |
-| `TAB_TEXT_UNSELECTED` | 0.7 | 0.7 | 0.7 | 1.0 | 側欄未選中公告與分類文字 | `ISRichTextPanel` `TEXT` 指令預設灰（ISRichTextPanel.lua:50-52） |
+| `TAB_TEXT_UNSELECTED` | 0.62 | 0.62 | 0.62 | 1.0 | 側欄未選中、已讀的公告與分類文字（未讀的公告列一律白字） | 原為 `ISRichTextPanel` `TEXT` 指令預設灰 0.7（ISRichTextPanel.lua:50-52）；方案 A 壓暗一階，讓未讀的白字分得出來 |
 | `ACCENT_AMBER` | 1 | 0.85 | 0.4 | 1.0 | 強調色（粗體、Toast 邊框、admin 按鈕圖示） | 與 MDParser 粗體映射 `<PUSHRGB:1,0.85,0.4>` 同值（ralplan 表格） |
-| `LINK` | 0.45 | 0.75 | 1.0 | 1.0 | 連結文字 | 自訂：與 amber/red 區隔的冷色，暗底上清楚可讀 |
+| `LINK` | 0.35 | 0.65 | 1.0 | 1.0 | 連結文字 | 自訂：與 amber/red 區隔的冷色；方案 A 加深一階，和白色內文拉開 |
 | `LINK_HOVER` | 0.65 | 0.85 | 1.0 | 1.0 | 連結 hover（加亮；1px 底線平常就有，色同當下的字色） | 自訂 |
 | `SEARCH_HIT_FILL` | 1 | 1 | 1 | 0.18 | 搜尋命中底色（畫在字的下面；目前這一筆另加 1px `ACCENT_AMBER` 外框） | 白色疊層族，比選中列的 `TAB_SELECTED_FILL`（0.12）深一階；不改字色——字色已帶粗體／連結／斜體／程式碼的語意。琥珀外框沿用選中列的「目前這一個」標記 |
 | `UNREAD_DOT` | 0.85 | 0.15 | 0.15 | 1.0 | 未讀紅點主色 | 自訂：PZ「壞/警示」語彙的飽和紅（對照 RichText `RED` 指令 `1,0,0`，此處降飽和避免過刺眼） |
 | `UNREAD_DOT_OUTLINE` | 0 | 0 | 0 | 0.6 | 未讀紅點描邊，確保任何背景下可辨識 | 自訂 |
-| `ERROR_BG` | 0.3 | 0.05 | 0.05 | 0.5 | 錯誤占位頁背景色塊 | 自訂，暗紅低飽和 |
-| `ERROR_TEXT` | 0.9 | 0.35 | 0.3 | 1.0 | 錯誤占位頁文字 | 自訂 |
+| `ERROR_BG` | 0.3 | 0.05 | 0.05 | 0.5 | 錯誤橫幅底色 | 自訂，暗紅低飽和 |
+| `ERROR_TEXT` | 0.9 | 0.35 | 0.3 | 1.0 | 錯誤橫幅外框與文字 | 自訂 |
 | `PLACEHOLDER_TEXT` | 0.55 | 0.55 | 0.55 | 1.0 | 缺圖 `[alt]` 占位文字（中性灰，非錯誤語氣） | 比 TAB_TEXT_UNSELECTED 略暗，區隔「純提示」與「錯誤」 |
 | `TOAST_BG` | 0 | 0 | 0 | 0.85 | Toast 背景 | 比 BG_PANEL 更不透明，蓋在遊戲畫面上仍需可讀 |
 | `TOAST_BORDER` | 1 | 0.85 | 0.4 | 0.9 | Toast 邊框（=ACCENT_AMBER，略降 a） | 與強調色一致，讓玩家一眼認出「這是公告通知」 |
 | `SCROLLBAR_TRACK` | 0 | 0 | 0 | 0.4 | 內容區捲軸軌道（若需自繪，多數情況用 `addScrollBars()` 內建即可） | 對照 BG_PANEL 系列降階 |
 
-> 色票在程式碼裡的唯一來源是 `NBSkin.COLORS`（NBPanel／NBFloatButton／NBToast 都引用它，不各自複製）。標題列與底部 resize 列改為平面染色：原生 `Panel_TitleBar.png`／`Panel_StatusBar.png` 不再使用；`ResizeIcon.png` 沿用原位、邊長縮 2px。關閉／釘選／收合鈕、三顆共通 ISButton（側欄／語言／重設大小）、admin 額外的重新載入與「重建範例」按鈕、其語系選單（原生 context menu）、捲軸仍是原生鉻件不換皮。
+> 色票在程式碼裡的唯一來源是 `NBSkin.COLORS`（NBPanel／NBFloatButton／NBToast 都引用它，不各自複製）。標題列與底部 resize 列改為平面染色：原生 `Panel_TitleBar.png`／`Panel_StatusBar.png` 不再使用；`ResizeIcon.png` 沿用原位、邊長縮 2px。工具列、側欄標頭與導覽列的按鈕在框架有 `UI.Button`（API rev≥14、`CAPABILITIES.controls`）時用框架按鈕，否則退原生 `ISButton`；關閉／釘選／收合鈕、語系選單（原生 context menu）、捲軸仍是原生鉻件不換皮。
 
 ---
 
@@ -57,10 +58,10 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 ┌───────────────────────────────────────────────────────┐
 │ [X]              伺服器公告欄             [釘][收合] │  原生標題列
 ├───────────────────────────────────────────────────────┤
-│ [側欄] [展開] [收合]   [語音][音量 ━━●━ 60%][語言][重設大小][重建範例][重新載入] │ 工具列
+│ [≡ 目錄]                      [🌐 語言][⚙ 設定][🖥 伺服器管理] │ 工具列
 ├──────────────────┬────────────────────────────────────┤
-│ 🔍[搜尋所有公告 ×]│                                    │
-│ 未讀 9 則        │                                    │
+│ 🔍[搜尋所有公告 ×]│ 一般公告 > 2026/11/08              │ 麵包屑
+│ 未讀 9 則   [▾][▸]│                                    │ 側欄標頭
 │ ▾ 📁 一般公告  1●│   ISRichTextPanel 內容區           │
 │    📄 歡迎公告   │   （文字欄約 40 個全形字、靠左）   │
 │ ▸ 📁 伺服器規則 ●│                    ＋原生捲軸      │
@@ -70,13 +71,15 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 └──────────────────┴────────────────────────────────────┘
 ```
 
-- **面板底與外框**：`prerender`／`render` 整段覆寫、不再呼叫父類版本（父類會畫直角底與直角貼圖條）；面板底用 `NBSkin.fill(..., BG_PANEL)`、外框用 `NBSkin.border(..., BORDER)`，底部 resize 列保留原生把手與 1px 分隔線。文件樹與 RichText 各自使用原生 stencil 收支；主面板不再維護舊頁籤的額外巢狀 stencil，因此 `scripts/test_nbpanel.lua` 釘住 `maxLevel == 1` 且沒有主面板 repaint。
+- **面板底與外框**：`prerender`／`render` 整段覆寫、不再呼叫父類版本（父類會畫直角底與直角貼圖條）；面板底用 `NBSkin.fill(..., BG_WINDOW)`、外框用 `NBSkin.border(..., BORDER)`，底部 resize 列保留原生把手與 1px 分隔線。文件樹與 RichText 各自使用原生 stencil 收支；主面板不再維護舊頁籤的額外巢狀 stencil，因此 `scripts/test_nbpanel.lua` 釘住 `maxLevel == 1` 且沒有主面板 repaint。
 - **標題列**：高度與原生 `titleBarHeight()` 相同，疊 `TITLEBAR_FILL`、下緣 1px `BORDER`；標題 `IGUI_MinidoracatNB_PanelTitle` 置中。
-- **工具列**：高度 = `getTextManager():getFontHeight(UIFont.Small) + 6`，y = `titleBarHeight()`。左組由左到右為側欄開關、「全部展開」、「全部收合」；右組由左到右為語音、音量滑桿、語言、重設大小、重建範例（僅 admin）、重新載入（僅 admin）。**重新載入固定在最右**，非 admin 不建立兩顆管理按鈕，server 仍重新驗證權限。重建範例先開原生 `ISContextMenu`，CH／EN 選項各自明示「會覆寫 categories.txt」，選定才送請求，關閉選單零副作用。八顆按鈕各掛 14px 框架圖示：`sidebar`／`chevronDown`／`chevronRight`／`bell`（語音；框架 rev≥21 才有，原本和語言共用地球圖示，兩顆相鄰容易按錯）／`language`／`resetSize`／`folder`／`reload`。沿用 `ISButton.iconTexture` ＋ `joypadTextureWH = 14`，原生圖示與標題間距為 5（`ISButton.lua:238-246`），有圖示時寬度多留 19px；缺圖示退純文字，不留空欄。minimumWidth 由左組最右的收合鈕與右組最左的語音鈕計算，包含音量滑桿寬度，避免群組互相覆蓋。語音選單與保存規則見 `ADMIN_GUIDE.md`「玩家自己的音效設定」。
-- **音量滑桿**：`NBVolumeSlider` 繼承原生 `ISSliderPanel` 的拖曳、框外放開、上下限與步進；「音量」標籤與百分比依實際字寬留位，軌道寬 120px。框架 rev≥3 的 `Skin.slider` 畫琥珀軌道與白色旋鈕，缺能力則退原生繪製，不另造拖曳模型。收合時不繪製；原生 Toggle UI 繞過 Lua setter，因此在既有 UI update 生命週期觀察實際可見狀態並收尾。保存與試聽時機見管理指南。工具列的按鈕與滑桿只能用滑鼠操作；鍵盤與手把能到的地方見 1.6。
+- **工具列**：高度 = `getTextManager():getFontHeight(UIFont.Small) + 6`，y = `titleBarHeight()`。左邊只有「目錄」chip（側欄開著時是 active）；右組由左到右為語言、設定、伺服器管理（僅 admin）。**伺服器管理固定在最右**，非 admin 不建立，server 仍重新驗證權限。圖示：`sidebar`／`language`／`settings`／`server`。框架按鈕吃 Icons key、以字色染色；原生退路沿用 `ISButton.iconTexture` ＋ `joypadTextureWH = 14`，原生圖示與標題間距為 5（`ISButton.lua:238-246`），有圖示時寬度多留 19px；缺圖示退純文字，不留空欄。minimumWidth 由目錄鈕與右組最左的語言鈕計算，避免群組互相覆蓋。工具列只能用滑鼠操作；鍵盤與手把能到的地方見 1.6。
+- **舊工具列按鈕的去處**：語音、音量、重設大小搬進設定視窗（`NBSettings`）；重新載入、重建範例（含確認框）搬進伺服器管理視窗（`NBAdmin`）；全部展開／收合搬到側欄標頭。兩個視窗都錨在面板上，面板關閉時一起關。視窗模組缺席時的退路：設定鈕開語音選單（末項是重設大小）、伺服器管理鈕直接重新載入；音量改到「選項 → MODS」；重建範例沒有退路（避免沒有確認框就覆寫伺服器檔）。
 - **搜尋列**：側欄頂端一列，輸入框與工具列按鈕同高（`toolbarHeight - 2`），四周留 4px；左側是框架 `search` 圖示（缺圖示退成文字標籤「搜尋」）。輸入框是原生 `ISTextEntryBox`：清除鈕、提示字「搜尋所有公告」、滑鼠停留時的鍵盤說明都是原版功能，外觀與工具列的原生按鈕同一套，框架缺席也能用。搜尋中輸入框下方多一行狀態字，文件樹跟著往下移。側欄收起（玩家收或視窗太窄強制收合）時搜尋列一起藏起來，並放開鍵盤。搜尋行為見 1.5。
 - **文件樹**：原生 `ISScrollingListBox` 子類 `NBDocTree`，自繪分類與公告列，不畫原生每列外框。展開／收合時重建可見 items，讓 rowAt、捲動高度與 ensureVisible 全部沿用原生實作。
-- **未讀行**：搜尋列與文件樹之間一行字，「未讀 N 則」（有未讀時用選中列的字色）或「沒有未讀公告」。只有字、沒有「全部已讀」按鈕：使用者裁定不做，怕玩家跳過重要公告（2026-11-17）。
+- **側欄標頭**：搜尋列與文件樹之間一列。左邊是未讀行：「未讀 N 則」（有未讀時用選中列的字色）或「沒有未讀公告」，放不下時截斷在按鈕左邊；只有字、沒有「全部已讀」按鈕：使用者裁定不做，怕玩家跳過重要公告（2026-11-17）。右邊是全部展開（`chevronDown`）、全部收合（`chevronRight`）兩顆 ghost 圖示鈕（名稱在 tooltip；缺圖示退 `+`／`-`），貼側欄右緣留 4px。這兩顆只動分類，不開關側欄。
+- **麵包屑**：內文區頂端一行「分類 > 日期」（標題沒拆出日期就只有分類；根層用 `IGUI_MinidoracatNB_CategoryRoot`），`PLACEHOLDER_TEXT` 色、與內文左緣對齊、放不下截斷；內文從它下面開始。
+- **錯誤橫幅**：公告解析失敗時，內文區頂端（麵包屑下）一塊 `ERROR_BG` 底、`ERROR_TEXT` 框的橫幅：警示圖示加三行（哪裡錯、哪一份檔案、怎麼辦）。同步逾時的占位字上方加一個琥珀色 `clock` 圖示。
 - **內容區**：`ISRichTextPanel`＋`addScrollBars()`，`autosetheight=false`、`clip=true`、`doRepaintStencil=true`。左 margin 是 `10 + scrollbarWidth`；右 margin 至少一樣，內文區比文字欄上限（1.4）寬時多出來的全部給右 margin，所以文字欄靠左、`<H1>`／`<CENTRE>` 對齊文字欄的中心。用 `setMargins`，不用 `maxLineWidth`：引擎的折行、置中與圖片夾限都算在兩個 margin 之間。排版用照抄引擎 `paginate` 的 `layoutText`：引擎只在半形空白換行，中日文整句沒有空白，所以多切中日文字界（逗號、句號不放行首，開頭括號不放行尾；韓文詞間有空白，照舊在空白換行）。連結平常就畫 1px 底線（連結色與內文色的對比不到 3:1，只靠顏色認不出哪裡可以點）。側欄寬度改變時 `updateLayout()` 手動調整子元件，不同時使用 anchors。
 - **導覽列**：內文正下方一列，高度同工具列，側欄收起來時佔滿整個寬度。內容與行為見 1.6。
 
@@ -106,10 +109,10 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 
 | 項目 | 數值 | 依據 |
 |---|---|---|
-| 預設寬 × 高 | 螢幕 72% × 88%，上限 1440 × 1080、與螢幕邊留 80、基礎下限 420 × 260 | 1920×1080 約 1382×950；側欄 400 展開後留 982 給內文 |
-| 側欄寬 | `min(floor(width × 0.30), 400)` | 日期與未讀數要有地方放：1920×1080 的預設面板下，約 20 個全形字的標題加日期不截斷 |
+| 預設寬 × 高 | 寬 = `max(螢幕 52%, 側欄 320 + 文字欄上限 + 46)`、高 = 螢幕 70%；再夾到螢幕 72%、上限 1440 × 1080、與螢幕邊留 80，基礎下限 420 × 260 | 1920×1080 約 998×756（側欄 319、內文 679）；啟用中文翻譯包（文字欄 656）時寬 1022。只佔畫面一半，遊戲畫面還看得到 |
+| 側欄寬 | `min(floor(width × 0.32), 320)` | 預設面板下約 15 個全形字的標題加日期不截斷 |
 | 內文文字欄上限 | 內文字型（`UIFont.NewSmall`）量到的 41 個全形字；量不到（拉丁語系的字型量全形字是 0）時退回字高的 28 倍 | 使用者裁定約 40 個全形字、靠左（2026-11-17）。實機：原版 CH 字型 533px、啟用 Minidoracat 中文翻譯包 656px、FR 532px |
-| 實際最小寬 | `max(420, 左側欄鈕＋間距＋右側工具列整組＋左右 margin)` | createChildren 在圖示、翻譯、字型與 admin 狀態都確定後量測，避免工具列互相覆蓋。admin 多兩顆按鈕（重新載入、重建範例），量測值必須跟著變大，不能寫死——「重建範例」比舊的「範例」更寬，靠量測自動吸收 |
+| 實際最小寬 | `max(420, 目錄鈕＋間距＋右側工具列整組＋左右 margin, 導覽列三顆按鈕)` | createChildren 在圖示、翻譯、字型與 admin 狀態都確定後量測，避免工具列互相覆蓋。admin 多一顆伺服器管理，量測值必須跟著變大，不能寫死 |
 | 強制收合 | 視窗寬 `< 640` | 窄窗把內容寬優先留給 RichText；實際最小寬仍受上一列工具列量測約束 |
 | 無偏好預設 | **一律展開** | 目錄是主要導覽；舊版的「公告 >4 或有 server 分類」門檻對玩家不可見，小型公告板永遠開不出目錄 |
 | 偏好持久化 | `NoticeBoard/settings.ini` 的 `sidebar=true/false` 與 `collapsed=`（收合的分類鍵，用直線符號 U+007C 分隔；根層寫 `.`，最多 64 個） | 強制收合不覆寫偏好；拉寬後恢復。分類鍵只收英數、`_`、`-`，寫檔後讀回比對，不洗掉其他欄位。設定檔還沒讀到時不記分類收合，避免把磁碟上的值洗掉 |
@@ -133,7 +136,7 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 - **下一則未讀**：從正在看的公告往後找（到底再從頭），開啟並標成已讀；沒有未讀時停用。它不看搜尋條件。這是「一則一則看完」的路，沒有一次全部標成已讀的功能（使用者裁定）。
 - **鍵盤**（家族 UI 框架 `UI.Focus`，API rev≥16）：Tab 進目錄，再按 Tab 到導覽列。在目錄上，上下鍵移動游標、Enter 開啟公告或展開收合分類；PgUp／PgDn 捲內文（焦點在導覽列時也一樣）。Esc 收起焦點框，不關面板、不開暫停選單。沒按 Tab 之前按鍵照常給遊戲。
 - **手把**：開啟面板的當下直接接手，關閉時還給原本拿著手把的視窗；面板開著而手把沒有人接（別的視窗關掉後）時，面板每幀檢查並接回來，別的視窗拿著就不搶。面板收合時不接手，B 把手把還給角色，其他按鈕沒有作用。方向鍵移動游標，A 開啟或按下按鈕，LB／RB 上一則／下一則，Y 下一則未讀，右搖桿捲內文，B 關閉面板。接手時導覽列三顆按鈕換成 LB／RB／Y 的圖示。
-- **做不到的事**：搜尋框與工具列（語音、音量、語言、重設大小、管理按鈕）沒有放進焦點順序，只能用滑鼠；分割畫面只有第 1 位玩家的手把能操作面板。
+- **做不到的事**：搜尋框、工具列（語言、設定、伺服器管理）與側欄標頭沒有放進焦點順序，只能用滑鼠（主代理裁定 2026-12-12）；分割畫面只有第 1 位玩家的手把能操作面板。
 - **框架缺席或版本太舊**：導覽列照樣有、只能用滑鼠點；鍵盤與手把的處理一個都不掛，其餘不變。
 
 ---
@@ -185,7 +188,7 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 | 內文本文（MDParser 一般段落／`<TEXT>`） | `UIFont.NewSmall` | `ISRichTextPanel` 預設 `defaultFont = UIFont.NewSmall`（ISRichTextPanel.lua:769），MD→RichText 映射沿用引擎原生行為，不覆寫 |
 | `# ` 一級標題（`<H1>`） | `UIFont.Large` | `ISRichTextPanel:processCommand` H1 指令固定映射（ISRichTextPanel.lua:35），已由 RichText 原生決定，非本 MOD 可調 |
 | `## ` 二級標題（`<H2>`） | `UIFont.Medium` | 同上 H2 指令（:44） |
-| admin 按鈕（重新載入／重建範例） | `UIFont.NewSmall` | 對照 `SurvivalGuide.closeButton:setFont(UIFont.NewSmall)`（SurvivalGuide.lua:88）；與其餘工具列按鈕同一字級 |
+| 工具列、側欄標頭與導覽列按鈕 | `UIFont.NewSmall` | 對照 `SurvivalGuide.closeButton:setFont(UIFont.NewSmall)`（SurvivalGuide.lua:88）；框架按鈕與原生退路同一字級 |
 | Toast 標題/內文 | `UIFont.NewSmall` | 精簡通知，與面板本文字級一致，降低視覺跳動感 |
 | 浮窗退回文字圖示（無自製貼圖時的 `!`） | `UIFont.Medium` | 40px 方鈕置中單字需要比 Small 稍大才不會太小氣 |
 | 錯誤/占位提示文字 | `UIFont.NewSmall` | 與內文同級，不因為是「提示」就特別放大搶戲 |
@@ -262,5 +265,5 @@ r,g,b,a 皆為 0–1 浮點，對應 PZ 所有 draw 系 API 的參數格式。�
 - [ ] 圖示（框架 `Icons`，API v1 rev>=2）一律以回傳值判斷：`get` 回 nil 就不掛 `iconTexture`、`draw` 回 false 就退回 ASCII 記號與純文字寬。舊框架、能力關閉、貼圖缺任一種情況下，面板的每一段文字與每一顆按鈕都要照樣可讀可按；`scripts/test_nbpanel.lua` 的 I0／I1／I2 三段就是這條紅線。
 - [ ] 面板的關閉/釘選/收合鈕、縮放把手、位置記憶 100% 沿用 `ISCollapsableWindowJoypad` 原生行為；`prerender`／`render` 整段覆寫但版面數字（`titleBarHeight`／`resizeWidgetHeight`／richText rect／stencil）一個都不動。
 - [ ] H1/H2/本文字級與顏色完全交給 `ISRichTextPanel` 原生指令映射，MDParser 只負責產出對應 tag，不在 UI 層覆寫字級/顏色。
-- [ ] admin 工具列僅在 client 端判定 admin 時才 `addChild`；server 端 `reload` 與 `examples` 指令仍照網路協定表重新驗證 access level。`examples` 帶 `lang`，client 與 server 都只接受精確的 `CH`／`EN`（其他值零寫入、零冷卻消耗、節流 log、回 `failed`），另有 per-admin 10 秒冷卻與 `examplesResult` 回覆（`success`／`failed`／`cooldown`／`forbidden`），四種都要有面板提示。`success` 帶固定檔數 5 且伺服器已刷新快照——**玩家端畫面會跟著更新**（新公告、通知、未讀紅點），所以提示文案不能再說「畫面不會有變化」。
+- [ ] 伺服器管理鈕僅在 client 端判定 admin 時才 `addChild`；server 端 `reload` 與 `examples` 指令仍照網路協定表重新驗證 access level。`examples` 帶 `lang`，client 與 server 都只接受精確的 `CH`／`EN`（其他值零寫入、零冷卻消耗、節流 log、回 `failed`），另有 per-admin 10 秒冷卻與 `examplesResult` 回覆（`success`／`failed`／`cooldown`／`forbidden`），四種都要有面板提示。`success` 帶固定檔數 5 且伺服器已刷新快照——**玩家端畫面會跟著更新**（新公告、通知、未讀紅點），所以提示文案不能再說「畫面不會有變化」。
 - [ ] 搜尋框聚焦時遊戲按鍵全部停用：面板隱藏、收合、側欄收起都要放開鍵盤；Esc 由面板自己處理（引擎只轉給輸入框的 `onOtherKey`）。命中標示畫在 richText 的字下面、不改 RichText 字串。

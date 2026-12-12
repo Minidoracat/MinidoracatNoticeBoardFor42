@@ -9,7 +9,7 @@
 --      （`ISLayoutManager.lua:99-113`）——掛在實例上永遠不會被呼叫。
 --      拖曳放開即存（onMoved），不等遊戲存檔時機
 --   4. 解析度變更：重套當前解析度的紀錄（原版只在 RegisterWindow 時 TryRestore）
---   5. 未讀事件（MinidoracatNB_UnreadChanged）→ setUnread
+--   5. 未讀事件（MinidoracatNB_UnreadChanged）→ setUnread（未讀數；Dock 徽章寫數字，浮鈕畫紅點）
 --   6. 入口顯示選項（「選項 → MODS」的 show_button，NBOptions.showButton）：Dock 入口與浮鈕共用
 --   7. 快捷鍵 MinidoracatNoticeBoard_Toggle（選項 → 按鍵綁定）= NBPanel.toggle()
 --
@@ -47,8 +47,8 @@ local COLORS = Skin.COLORS
 local BUTTON_SIZE = 40
 local RIGHT_MARGIN = 16
 local LAYOUT_NAME = "MinidoracatNBFloatButton"
--- 快捷鍵綁定名：keyBinding 登記與 Dock 的 bind（提示顯示「名稱（快捷鍵 X）」）共用，避免拼錯
-local TOGGLE_BIND = "MinidoracatNoticeBoard_Toggle"
+-- 快捷鍵綁定名：keyBinding 登記、Dock 的 bind 與 Toast 的開啟提示共用（定義在 NBPanel，避免拼錯）
+local TOGGLE_BIND = NBPanel.TOGGLE_BIND
 
 -- 喇叭圖標（MOD 自帶）。資產存 48px、顯示 24px：2:1 縮放在 GL_LINEAR 下最銳利
 -- （貼圖 flags=0/4 → GL_LINEAR，`TextureID.java:423-424`）。
@@ -70,9 +70,15 @@ local function frameworkFloatButton()
     return nil
 end
 
--- 未讀狀態：浮鈕紅點與 Dock 徽章共用（事件時更新，Dock 每幀讀它不必配置 table）
-local unread = false
+-- 未讀數與 Dock 狀態字：浮鈕紅點與 Dock 徽章共用（事件時算好，Dock 每幀讀它不必配置字串）
+local unreadCount = 0
+local unreadStatus = nil
 local dock = nil -- 登記成功後的 UI.Dock
+
+local function storeUnread(count)
+    unreadCount = count
+    unreadStatus = count > 0 and getText("IGUI_MinidoracatNB_UnreadCount", tostring(count)) or nil
+end
 
 local function panelTitle() return getText("IGUI_MinidoracatNB_PanelTitle") end
 local function togglePanel() NBPanel.toggle() end -- 呼叫時查表（測試與重載會換掉）
@@ -88,14 +94,9 @@ local DOCK_SPEC = {
         local panel = NBPanel.instance
         return panel ~= nil and panel:getIsVisible() == true
     end,
-    getBadge = function()
-        if unread then return -1 end
-        return 0
-    end,
-    getStatus = function()
-        if unread then return getText("IGUI_MinidoracatNB_DockUnread") end
-        return nil
-    end,
+    -- Dock 徽章：正數畫數字（>99 畫 99+），0 不畫（Dock.lua drawBadge）
+    getBadge = function() return unreadCount end,
+    getStatus = function() return unreadStatus end,
     -- 玩家選項關掉就不顯示（NBOptions.showButton 讀快取布林，不配置）；
     -- 遊戲外／沒有玩家時的隱藏由 Dock 自己處理，與框架浮鈕的自我隱藏相同。
     isAvailable = function() return NBOptions.showButton() end,
@@ -159,11 +160,11 @@ function NBFloatButton.SaveLayout(button, name, layout)
     layout.visible = nil -- 不再持久化可見性
 end
 
-function NBFloatButton.setUnread(value)
-    unread = value == true
+function NBFloatButton.setUnread(count)
+    storeUnread(count)
     local btn = NBFloatButton.instance
     if btn then
-        btn.unread = unread
+        btn.unread = count > 0
     elseif dock then
         dock.refresh()
     end
@@ -172,11 +173,11 @@ end
 -- OnGameStart、OnCreatePlayer(0)、未讀事件與選項套用共用的收斂點：可見性一律照玩家選項，
 -- 所以任何事件都不會把玩家藏起來的浮鈕叫回來。
 function NBFloatButton.ensureInstance()
-    unread = #Client.getUnreadIds() > 0
+    storeUnread(#Client.getUnreadIds())
     local show = NBOptions.showButton()
     local existing = NBFloatButton.instance
     if existing then
-        existing.unread = unread
+        existing.unread = unreadCount > 0
         if show then
             existing:setVisible(true)
         else
@@ -216,7 +217,7 @@ function NBFloatButton.ensureInstance()
         -- 只保存版面，不廣播會觸發其他 listener 的存檔事件。
         onMoved = ISLayoutManager.OnPostSave,
     })
-    button.unread = unread
+    button.unread = unreadCount > 0
 
     -- 圖標載入一次就好（`getTexture` 走 `Texture.getSharedTexture`，本身有快取；
     -- 但仍不放在 drawContent 裡以免每幀查表）。dedicated 端回 null
@@ -246,7 +247,7 @@ end
 
 function NBFloatButton.onUnreadChanged(unreadIds)
     NBFloatButton.ensureInstance()
-    NBFloatButton.setUnread(type(unreadIds) == "table" and #unreadIds > 0)
+    NBFloatButton.setUnread(type(unreadIds) == "table" and #unreadIds or 0)
 end
 
 -- NBOptions 的 options:apply（玩家按套用）呼叫：已登記 Dock 就請它重算 isAvailable；

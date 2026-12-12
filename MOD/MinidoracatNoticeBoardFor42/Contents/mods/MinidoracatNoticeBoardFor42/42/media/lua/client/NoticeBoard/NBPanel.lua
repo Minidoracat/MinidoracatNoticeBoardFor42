@@ -5,7 +5,6 @@ require "ISUI/ISTextEntryBox"
 require "ISUI/ISContextMenu"
 require "ISUI/ISLayoutManager"
 require "ISUI/ISScrollingListBox"
-require "RadioCom/ISUIRadio/ISSliderPanel"
 
 if not NBCore then
     require "NoticeBoard/NBCore"
@@ -41,6 +40,8 @@ if not Core or not Parser or not Client or not ImageCache or not NBToast or not 
 end
 
 NBPanel = ISCollapsableWindowJoypad:derive("NBPanel")
+-- 開關公告欄的快捷鍵綁定名：NBFloatButton 登記按鍵、Dock 的 bind 與 Toast 的開啟提示共用
+NBPanel.TOGGLE_BIND = "MinidoracatNoticeBoard_Toggle"
 
 -- 色票的唯一權威來源在 NBSkin.COLORS（三個 UI 檔共用；docs/UI_DESIGN.md §0）
 local COLORS = Skin.COLORS
@@ -84,12 +85,13 @@ end
 -- 但寬高都要設上限：純文字一行太長就難讀了，不能讓 4K 開出一條橫幅。
 -- 玩家調整過尺寸後由 ISLayoutManager 記憶（layout.ini），這裡只影響「沒有既有紀錄」的第一次開窗；
 -- 已經開過面板的玩家要按「重設大小」才會吃到新的預設值（同一份 defaultSize()）。
--- 比例從 0.62/0.80 調到 0.72/0.88（1080p：1190×864 -> 1382×950）：目錄改成「沒有偏好就展開」
--- 之後，1190 寬扣掉 300 側欄只剩 890 給內文，含圖公告一開又得手動拉大；950 高把可見內文
--- 從 ~29 行拉到 ~33 行。上限同步從 1280×960 提到 1440×1080：1440 扣掉側欄 400 還有 1040 給內文，
--- 文字欄另有行寬上限（READ_COLUMN_CHARS），4K 也不至於鋪滿。
-local DEFAULT_WIDTH_RATIO = 0.72
-local DEFAULT_HEIGHT_RATIO = 0.88
+-- 方案 A（2026-12-12）把比例從 0.72/0.88 降到 0.52/0.70（1080p：1382×950 -> 998×756）：文字欄有
+-- 41 字上限之後，舊尺寸右邊留下一大片空白，視窗又蓋掉大半個遊戲畫面。寬度另有下限
+-- 「側欄滿寬 + 一欄完整文字 + 內文左右邊界」，翻譯包字型較寬時（實機 CatLangFor42 每字 16px）
+-- 才不會一開就把文字欄擠窄；下限本身再被螢幕寬的 0.72 夾住（舊比例），小螢幕不至於滿版。
+local DEFAULT_WIDTH_RATIO = 0.52
+local DEFAULT_HEIGHT_RATIO = 0.70
+local MAX_DEFAULT_WIDTH_RATIO = 0.72
 local MAX_DEFAULT_WIDTH = 1440
 local MAX_DEFAULT_HEIGHT = 1080
 local SCREEN_MARGIN = 80
@@ -101,12 +103,12 @@ local TOOLBAR_BUTTON_GAP = 6
 -- 按鈕寬要加的就是「圖示 + 那個 5」，少加會把標題推出按鈕右緣。
 local TOOLBAR_ICON_SIZE = 14
 local TOOLBAR_ICON_GAP = 5
--- 側欄寬 = min(floor(視窗寬 x 0.30), 400)。比例讓大視窗多分一點給目錄，上限保證寬視窗的
--- 目錄不會寬到浪費。400：公告多的伺服器標題長，300 只放得下約 15 個全形字（內文有行寬上限，
--- 讓得出這些寬度）。沒有下限：視窗窄於 640 就強制收合，最窄的側欄是 floor(640 x 0.30) = 192。
-local SIDEBAR_MAX_WIDTH = 400
-local SIDEBAR_WIDTH_RATIO = 0.30
--- 視窗窄於這個寬度就強制收合側欄：640 扣掉側欄 192 只剩 448 給內文，
+-- 側欄寬 = min(floor(視窗寬 x 0.32), 320)。比例讓大視窗多分一點給目錄，上限保證寬視窗的
+-- 目錄不會寬到浪費。320：標題的日期拆到右側小字之後，約 17 個全形字放得下大多數標題（方案 A）。
+-- 沒有下限：視窗窄於 640 就強制收合，最窄的側欄是 floor(640 x 0.32) = 204。
+local SIDEBAR_MAX_WIDTH = 320
+local SIDEBAR_WIDTH_RATIO = 0.32
+-- 視窗窄於這個寬度就強制收合側欄：640 扣掉側欄 204 只剩 436 給內文，
 -- 再窄下去含圖公告會擠成一條。強制期間玩家的偏好照常保存，拉寬就自動回來。
 local SIDEBAR_FORCE_COLLAPSE_WIDTH = 640
 -- 文件樹一列的內部版面（單位 px，相對於側欄左緣）。圖示版與純文字版各一套：
@@ -150,14 +152,22 @@ local LINK_TOOLTIP_PAD = 6
 -- 拉丁語系的字型量不到全形字（寬 0），退回字高的倍數（實機 FR、1x 字級：字高 19，532px）。
 local READ_COLUMN_CHARS = 41
 local READ_COLUMN_FONT_HEIGHTS = 28
+-- 內文左右邊界的下限（10 + 捲軸寬）：文字欄沒碰到上限時左右對稱
+local BODY_SIDE_MARGIN = 10 + SCROLLBAR_WIDTH
+-- 內文頂部帶狀區的麵包屑列：字高 + 上方留白（richText 自己還有 marginTop 10）
+local BREADCRUMB_PAD = 6
+-- 麵包屑分隔符。**只能是 ASCII**（Kahlua 字面值），不必翻譯
+local BREADCRUMB_SEPARATOR = " > "
 -- LWJGL 鍵碼（同 KEY_ESCAPE 的寫法：檔案載入時不依賴 Keyboard 全域）
 local KEY_PRIOR = 201
 local KEY_NEXT = 209
 -- 側欄搜尋列：輸入框與工具列按鈕同高（toolbarHeight - 2），四周留 SEARCH_PAD，放大鏡與輸入框之間
--- SEARCH_ICON_GAP。搜尋中輸入框下方多一行狀態字（本篇第幾筆），上下各留 SEARCH_STATUS_PAD。
+-- SEARCH_ICON_GAP。側欄標頭那行（未讀數／符合幾則）上下至少留 SEARCH_STATUS_PAD。
 local SEARCH_PAD = 4
 local SEARCH_ICON_GAP = 4
 local SEARCH_STATUS_PAD = 2
+-- 內文帶狀區的搜尋列與更新列：按鈕上下各留 STRIP_PAD（更新列外面再留一圈給框線）
+local STRIP_PAD = 4
 -- 輸入框聚焦時，Core 把 Esc 交給它的 onOtherKey 並吃掉這一鍵（Core.java:2022-2024，LWJGL2 鍵碼 1）
 local KEY_ESCAPE = 1
 local POPUP_WAIT_MS = 10000
@@ -222,6 +232,9 @@ local function voiceChoiceLabel(code)
     end
     return getText("IGUI_MinidoracatNB_Voice_" .. code)
 end
+-- 設定視窗（NBSettings）的語音下拉與退路的語音選單共用同一份選項與標籤
+NBPanel.VOICE_CHOICES = VOICE_CHOICES
+NBPanel.voiceChoiceLabel = voiceChoiceLabel
 local previewEmitter, previewReference
 local LAYOUT_NAME = "MinidoracatNBPanel"
 
@@ -976,7 +989,9 @@ function NBDocTree:doDrawItem(y, item, alt)
         Skin.fill(self, 0, y, width, height - 1, COLORS.TAB_HOVER_FILL)
     end
 
-    local textColor = selected and COLORS.TAB_TEXT_SELECTED or COLORS.TAB_TEXT_UNSELECTED
+    -- 未讀的公告與選中列同為白字，已讀與分類列暗一階：不靠紅點也分得出哪些還沒看
+    local textColor = (selected or (isFile and entry.unread)) and COLORS.TAB_TEXT_SELECTED
+        or COLORS.TAB_TEXT_UNSELECTED
     local textY = y + (self.itemPadY or 0)
     -- 圖示不共用 textY：textY 是 listbox 自己的上緣內距（itemPadY），對字高才對；
     -- 圖示是固定 14px 的方塊，要以列高置中才不會偏上。
@@ -1117,69 +1132,35 @@ local function hasAdminAccess()
         and string.lower(accessLevel) == "admin"
 end
 
--- Native drag/step/joypad behavior; the family framework only paints the slider.
-local NBVolumeSlider = ISSliderPanel:derive("NBVolumeSlider")
-
-function NBVolumeSlider:new(x, y, height, target)
-    local label = getText("IGUI_MinidoracatNB_Volume")
-    local labelWidth = getTextManager():MeasureStringX(UIFont.NewSmall, label) + 12
-    local valueWidth = getTextManager():MeasureStringX(UIFont.NewSmall, "100%") + 12
-    local o = ISSliderPanel.new(self, x, y, labelWidth + 120 + valueWidth, height,
-        target, NBPanel.onVolumeChanged)
-    o.label, o.labelWidth, o.valueWidth = label, labelWidth, valueWidth
-    o.doButtons = false
-    o:setValues(0, 100, 5, 10, true)
-    o:setCurrentValue(Options.volumePercent(), true)
-    return o
-end
-
-function NBVolumeSlider:paginate()
-    ISSliderPanel.paginate(self)
-    self.sliderBarDim.x = self.labelWidth
-    self.sliderBarDim.w = self.width - self.labelWidth - self.valueWidth
-end
-
-function NBVolumeSlider:render()
-    if self.parent and self.parent.isCollapsed then return end
-    if not self.dragInside then
-        self:setCurrentValue(Options.volumePercent(), true)
-    end
-    local bar = self.sliderBarDim
-    if not Skin.slider(self, bar.x, 0, bar.w, self.height, self.currentValue / 100) then
-        ISSliderPanel.render(self)
-    end
-    local textY = math.floor((self.height - getTextManager():getFontHeight(UIFont.NewSmall)) / 2)
-    local color = COLORS.TITLE_TEXT
-    self:drawText(self.label, 0, textY, color.r, color.g, color.b, color.a, UIFont.NewSmall)
-    self:drawText(string.format("%d%%", self.currentValue), bar.x + bar.w + 10, textY,
-        color.r, color.g, color.b, color.a, UIFont.NewSmall)
-end
-
-function NBVolumeSlider:onMouseUp(x, y)
-    local dragged = self.dragInside
-    ISSliderPanel.onMouseUp(self, x, y)
-    if dragged then self.target:onVolumeCommitted(self) end
-end
-
-function NBVolumeSlider:onMouseUpOutside(x, y)
-    self:onMouseUp(x, y)
-end
-
--- 原生 ISSliderPanel 沒有滾輪。一格一個步進（5）：del > 0（往下）降、del < 0 升，同 AutoDrive
--- HUD 滑桿（MDAD_HUD.lua:957-961）與原生捲動方向（ISScrollingListBox.lua:347-371，回 true 吃掉
--- 滾輪、外層不捲）。setCurrentValue 會夾限並回呼 onVolumeChanged；非拖曳中就當成放開：保存＋試聽。
-function NBVolumeSlider:onMouseWheel(del)
-    self:setCurrentValue(self.currentValue + (del > 0 and -self.stepValue or self.stepValue))
-    return true
-end
-
--- 工具列與導覽列按鈕的寬：標題寬 + 左右內距；有圖示再加「圖示 + 原生的 5px 間距」。
+-- 原生 ISButton（框架退路）的寬：標題寬 + 左右內距；有圖示再加「圖示 + 原生的 5px 間距」。
 local function toolbarButtonWidth(title, icon)
     local width = getTextManager():MeasureStringX(UIFont.NewSmall, title) + 16
     if icon then
         width = width + TOOLBAR_ICON_SIZE + TOOLBAR_ICON_GAP
     end
     return width
+end
+
+-- 家族框架的 UI.Button（API v1 rev>=14、能力 controls）：圖示染字色、chip 的 active、primary 與
+-- 自動截字。呼叫時才查（Widgets/Controls.lua 是另一個檔）；缺席時工具列、側欄標頭與導覽列用原生 ISButton。
+local function frameworkButton()
+    local ui = MinidoracatUI and MinidoracatUI.v1
+    if ui and ui.API_MAJOR == 1 and ui.API_REVISION >= 14 and ui.CAPABILITIES
+        and ui.CAPABILITIES.controls and ui.Button then
+        return ui.Button
+    end
+    return nil
+end
+
+-- 文字欄寬度上限：內文字型量 41 個全形字。標準 Lua（離線測試）的 string.char 不收 255 以上的值；
+-- Kahlua 吃 UTF-16 code unit（0x4E00＝全形的「一」）。量不到（拉丁語系字型、離線測試）退回字高的倍數。
+-- 開窗前的 defaultSize 也要用，所以不綁在面板上。
+local function measureReadColumnWidth()
+    local sampleOk, sample = pcall(string.char, 0x4E00)
+    local measured = sampleOk
+        and getTextManager():MeasureStringX(UIFont.NewSmall, string.rep(sample, READ_COLUMN_CHARS)) or 0
+    return measured > 0 and measured
+        or getTextManager():getFontHeight(UIFont.NewSmall) * READ_COLUMN_FONT_HEIGHTS
 end
 
 function NBPanel:initialise()
@@ -1193,114 +1174,79 @@ function NBPanel:createChildren()
     self.toolbarHeight = getTextManager():getFontHeight(UIFont.Small) + 6
     self.adminVisible = isClient() and hasAdminAccess()
 
-    -- 按鈕由右往左排在工具列上。橫向頁籤沒了之後這一條就是純工具列，
-    -- 但高度／y 仍與從前逐像素相同：內容區的起點跟著它算。
+    -- 工具列：左邊「目錄」chip，右邊由右往左是伺服器管理（只給 admin）、設定、語言。
+    -- 高度／y 與從前逐像素相同：內容區的起點跟著它算。
     local contentY = self.toolbarY + self.toolbarHeight
-    local rightEdge = self.width - TOOLBAR_BUTTON_GAP
+    local UIButton = frameworkButton()
+    self.frameworkButtons = UIButton ~= nil
+    local buttonHeight = self.toolbarHeight - 2
 
-    -- 圖示是加法的：有圖示才多留「圖示 + 原生的 5px 間距」，沒有就維持原本純文字的寬度，
-    -- 不留空欄。三顆右側按鈕與最左的側欄開關共用下面這幾個小工具，避免兩處各算一次寬。
-    local function toolbarIcon(iconName)
-        return Icons and Icons.get(iconName)
+    -- 圖示是加法的：資產在才掛（框架按鈕給 Icons key、以字色染色；原生按鈕給貼圖），
+    -- 沒有就維持純文字寬，不留空欄。工具列、側欄標頭與導覽列共用這一個工廠。
+    local function iconKey(iconName)
+        return Icons and Icons.get(iconName) and iconName or nil
     end
-    local function styleToolbarButton(button, icon)
-        button:initialise()
-        button:setFont(UIFont.NewSmall)
-        if icon then
-            -- 原生 ISButton 自己認 iconTexture：圖示排在標題左邊、間距 5，尺寸只吃
-            -- joypadTextureWH（預設 32，對 24px 高的工具列太大）——ISButton.lua:238-246。
-            -- 它固定用 1,1,1,1 繪製，而資產是純白，所以不必自繪一份。
-            button.iconTexture = icon
-            button.joypadTextureWH = TOOLBAR_ICON_SIZE
+    -- width nil＝依標題（與圖示）自動寬
+    local function makeButton(x, y, width, height, title, iconName, callback, style)
+        local key = iconKey(iconName)
+        local button
+        if UIButton then
+            button = UIButton.new({ x = x, y = y, width = width, height = height,
+                title = title, icon = key, style = style, font = UIFont.NewSmall,
+                target = self, onClick = callback })
+        else
+            local icon = key and Icons.get(key)
+            button = ISButton:new(x, y, width or toolbarButtonWidth(title, icon), height,
+                title, self, callback)
+            button:initialise()
+            button:setFont(UIFont.NewSmall)
+            if icon then
+                -- 原生 ISButton 自己認 iconTexture：圖示排在標題左邊、間距 5，尺寸只吃
+                -- joypadTextureWH（預設 32，對 24px 高的工具列太大）——ISButton.lua:238-246。
+                button.iconTexture = icon
+                button.joypadTextureWH = TOOLBAR_ICON_SIZE
+            end
         end
+        button.nbIcon = key -- 手把接手時換成按鍵圖示，放手後換回這張
+        self:addChild(button)
+        return button
+    end
+    -- 只有圖示的按鈕（名稱放 tooltip）；缺圖示時退成 ASCII 標題。原生版寬 = 圖示 + 左右各 5
+    -- （原生把圖示畫在 x=5，ISButton.lua:238-246），框架版自動寬。
+    local function makeIconButton(iconName, fallbackTitle, tooltipKey, callback, style, height)
+        local hasIcon = iconKey(iconName) ~= nil
+        local button = makeButton(0, 0,
+            (hasIcon and not UIButton) and TOOLBAR_ICON_SIZE + 10 or nil, height,
+            hasIcon and "" or fallbackTitle, iconName, callback, style)
+        if tooltipKey then
+            button:setTooltip(getText(tooltipKey))
+        end
+        return button
     end
 
-    local function addToolbarButton(labelKey, iconName, callback)
-        local title = getText(labelKey)
-        local icon = toolbarIcon(iconName)
-        local buttonWidth = toolbarButtonWidth(title, icon)
-        local button = ISButton:new(
-            rightEdge - buttonWidth,
-            self.toolbarY + 1,
-            buttonWidth,
-            self.toolbarHeight - 2,
-            title,
-            self,
-            callback
-        )
-        styleToolbarButton(button, icon)
+    -- chip 的 active＝側欄實際展開（含強制收合），由 updateLayout 同步
+    self.sidebarButton = makeButton(TOOLBAR_BUTTON_GAP, self.toolbarY + 1, nil, buttonHeight,
+        getText("IGUI_MinidoracatNB_Sidebar"), "sidebar", NBPanel.onSidebarToggle, "chip")
+    self.sidebarButton:setAnchorsTBLR(true, false, true, false)
+    local rightEdge = self.width - TOOLBAR_BUTTON_GAP
+    local function addRightButton(labelKey, iconName, callback)
+        local button = makeButton(0, self.toolbarY + 1, nil, buttonHeight,
+            getText(labelKey), iconName, callback, nil)
+        rightEdge = rightEdge - button:getWidth()
+        button:setX(rightEdge)
         -- 錨定右上：視窗變寬時按鈕跟著右邊走
         button:setAnchorsTBLR(true, false, false, true)
-        self:addChild(button)
-        rightEdge = rightEdge - buttonWidth - TOOLBAR_BUTTON_GAP
+        rightEdge = rightEdge - TOOLBAR_BUTTON_GAP
         return button
     end
-
+    -- 管理只給 admin（server 端每個操作仍會再驗一次 access level）；最右邊
     if self.adminVisible then
-        self.reloadButton = addToolbarButton(
-            "IGUI_MinidoracatNB_Reload", "reload", NBPanel.onReload)
-        -- 重建範例同樣只給 admin：它會**直接覆寫伺服器 live tree** 的 categories.txt、
-        -- README.txt 與選定語系的三份公告，server 端仍會再驗一次 access level。
-        -- 放在「重新載入」左邊——最右邊留給每天都會按的那顆，重建範例是一次性的入口。
-        -- 按下去不會馬上寫任何東西：先開一個選單讓 admin 挑語系（見 onExamples），
-        -- 因為「覆寫 categories.txt」這件事必須在動手前講明白。
-        -- 用 folder 圖示（框架既有資產，與文件樹的分類同一張）：它產出的就是一整套目錄內容。
-        self.examplesButton = addToolbarButton(
-            "IGUI_MinidoracatNB_Examples", "folder", NBPanel.onExamples)
+        self.adminButton = addRightButton("IGUI_MinidoracatNB_Admin", "server", NBPanel.onAdminButton)
     end
-    -- 重設大小對所有玩家可見：尺寸被 layout.ini 記憶後，沒有這個入口就只能去編輯 ini
-    self.resetButton = addToolbarButton(
-        "IGUI_MinidoracatNB_ResetSize", "resetSize", NBPanel.resetToDefaultSize)
-    -- 語系選擇放在「重設大小」左邊（addToolbarButton 由右往左排，故後加的在左邊）
-    self.langButton = addToolbarButton(
-        "IGUI_MinidoracatNB_Language", "language", NBPanel.onLanguageButton)
-    self.volumeSlider = NBVolumeSlider:new(0, self.toolbarY + 1, self.toolbarHeight - 2, self)
-    self.volumeSlider:initialise()
-    self.volumeSlider:paginate()
-    self.volumeSlider:setX(rightEdge - self.volumeSlider:getWidth())
-    self.volumeSlider:setAnchorsTBLR(true, false, false, true)
-    self:addChild(self.volumeSlider)
-    rightEdge = self.volumeSlider:getX() - TOOLBAR_BUTTON_GAP
-    self.voiceButton = addToolbarButton(
-        "IGUI_MinidoracatNB_VoiceLanguage", "bell", NBPanel.onVoiceLanguageButton)
-    -- 左組獨立在工具列最左，與右側的語系／尺寸／admin 操作分組；由左往右排，故後加的在右邊。
-    local leftEdge = TOOLBAR_BUTTON_GAP
-    local function addLeftToolbarButton(labelKey, iconName, callback)
-        local title = getText(labelKey)
-        local icon = toolbarIcon(iconName)
-        local buttonWidth = toolbarButtonWidth(title, icon)
-        local button = ISButton:new(
-            leftEdge, self.toolbarY + 1,
-            buttonWidth, self.toolbarHeight - 2,
-            title, self, callback)
-        styleToolbarButton(button, icon)
-        -- 錨定左上：視窗變寬時左組留在原處
-        button:setAnchorsTBLR(true, false, true, false)
-        self:addChild(button)
-        leftEdge = leftEdge + buttonWidth + TOOLBAR_BUTTON_GAP
-        return button
-    end
-    self.sidebarButton = addLeftToolbarButton(
-        "IGUI_MinidoracatNB_Sidebar", "sidebar", NBPanel.onSidebarToggle)
-    -- 批次展開／收合對所有玩家可見：分類多的伺服器上，逐列點開是唯一的替代方案。
-    -- 兩顆借用文件樹分類列同一組 chevron：向下＝展開、向右＝收合，語意與那些列一致。
-    self.expandAllButton = addLeftToolbarButton(
-        "IGUI_MinidoracatNB_ExpandAll", "chevronDown", NBPanel.onExpandAllCategories)
-    self.collapseAllButton = addLeftToolbarButton(
-        "IGUI_MinidoracatNB_CollapseAll", "chevronRight", NBPanel.onCollapseAllCategories)
-
-    -- 工具列的真實最小寬：左組 + 兩組間距 + 右組 + 左右 margin。
-    -- icon／翻譯／字型大小都已量完，不能再用固定 420，否則 admin 的四顆按鈕會互相覆蓋。
-    -- 左組的右緣要取**最右那顆**（目前是全部收合），日後增減左組按鈕要跟著改。
-    local rightGroupWidth = self.width - TOOLBAR_BUTTON_GAP - self.voiceButton:getX()
-    local toolbarMinimumWidth = self.collapseAllButton:getX()
-        + self.collapseAllButton:getWidth()
-        + TOOLBAR_BUTTON_GAP + rightGroupWidth + TOOLBAR_BUTTON_GAP
-    self.minimumWidth = math.max(MINIMUM_WIDTH, math.ceil(toolbarMinimumWidth))
-    if self.width < self.minimumWidth then
-        self:setWidth(self.minimumWidth)
-        self:recalcSize() -- 讓已建立且 anchorRight=true 的右側按鈕立即跟著新寬度移動
-    end
+    self.settingsButton = addRightButton("IGUI_MinidoracatNB_Settings", "settings",
+        NBPanel.onSettingsButton)
+    self.langButton = addRightButton("IGUI_MinidoracatNB_Language", "language",
+        NBPanel.onLanguageButton)
 
     self.contentY = contentY
     local contentHeight = self:contentHeight()
@@ -1316,7 +1262,14 @@ function NBPanel:createChildren()
     -- （ISTextEntryBox.lua:101-127），外觀與工具列的原生按鈕同一套，框架缺席也能用。
     -- 幾何由 updateLayout 管（同文件樹）；這裡只決定列高與左側放大鏡（缺圖示退成文字標籤）的寬。
     self.searchRowHeight = self.toolbarHeight - 2 + SEARCH_PAD * 2
-    self.searchStatusHeight = getTextManager():getFontHeight(UIFont.NewSmall) + SEARCH_STATUS_PAD * 2
+    -- 側欄標頭（搜尋列與文件樹之間）：左邊未讀數（搜尋中改寫符合幾則），右邊全部展開／收合兩顆圖示鈕，
+    -- 隨側欄隱藏。兩顆借用文件樹分類列同一組 chevron：向下＝展開、向右＝收合；缺圖示退成同一組 ASCII 記號。
+    self.sidebarHeaderHeight = math.max(
+        getTextManager():getFontHeight(UIFont.NewSmall) + SEARCH_STATUS_PAD * 2, buttonHeight)
+    self.expandAllButton = makeIconButton("chevronDown", TREE_MARKER_COLLAPSED,
+        "IGUI_MinidoracatNB_ExpandAll", NBPanel.onExpandAllCategories, "ghost", buttonHeight)
+    self.collapseAllButton = makeIconButton("chevronRight", TREE_MARKER_EXPANDED,
+        "IGUI_MinidoracatNB_CollapseAll", NBPanel.onCollapseAllCategories, "ghost", buttonHeight)
     self.searchLabel = getText("IGUI_MinidoracatNB_SearchLabel")
     self.searchIconAvailable = Icons ~= nil and Icons.get("search") ~= nil
     if self.searchIconAvailable then
@@ -1355,30 +1308,47 @@ function NBPanel:createChildren()
 
     -- 閱讀區底部的導覽列（字與幾何見 refreshNav／layoutNav）。上一則／下一則只放圖示，
     -- 名稱在 tooltip（鍵盤焦點的說明也讀它）；缺圖示時退成 ASCII 的 < >。
+    -- 「下一則未讀」是這一列的主要動作（框架版 primary；沒有未讀時停用，框架把停用的 primary 畫成 normal）。
     self.navHeight = self.toolbarHeight
-    local function addNavButton(iconName, fallbackTitle, callback)
-        local icon = toolbarIcon(iconName)
-        local title = icon and "" or fallbackTitle
-        -- 只有圖示時寬 = 圖示 + 左右各 5：原生把圖示畫在 x=5（ISButton.lua:238-246），這樣才置中
-        local button = ISButton:new(0, 0,
-            icon and TOOLBAR_ICON_SIZE + 10 or toolbarButtonWidth(title),
-            self.navHeight - 2, title, self, callback)
-        styleToolbarButton(button, icon)
-        self:addChild(button)
-        return button
-    end
-    self.navPrevButton = addNavButton("chevronLeft", "<", NBPanel.onPrevNotice)
-    self.navPrevButton:setTooltip(getText("IGUI_MinidoracatNB_PrevNotice"))
-    self.navNextButton = addNavButton("chevronRight", ">", NBPanel.onNextNotice)
-    self.navNextButton:setTooltip(getText("IGUI_MinidoracatNB_NextNotice"))
-    self.navUnreadButton = addNavButton("bell", "", NBPanel.nextUnread)
+    self.navPrevButton = makeIconButton("chevronLeft", "<", "IGUI_MinidoracatNB_PrevNotice",
+        NBPanel.onPrevNotice, nil, self.navHeight - 2)
+    self.navNextButton = makeIconButton("chevronRight", ">", "IGUI_MinidoracatNB_NextNotice",
+        NBPanel.onNextNotice, nil, self.navHeight - 2)
+    self.navUnreadButton = makeButton(0, 0, nil, self.navHeight - 2, "", "bell",
+        NBPanel.nextUnread, "primary")
 
-    -- 標準 Lua（離線測試）的 string.char 不收 255 以上的值；Kahlua 吃 UTF-16 code unit（0x4E00＝全形的「一」）。
-    local sampleOk, sample = pcall(string.char, 0x4E00)
-    local measured = sampleOk
-        and getTextManager():MeasureStringX(UIFont.NewSmall, string.rep(sample, READ_COLUMN_CHARS)) or 0
-    self.readColumnWidth = measured > 0 and measured
-        or getTextManager():getFontHeight(UIFont.NewSmall) * READ_COLUMN_FONT_HEIGHTS
+    -- 內文頂部帶狀區的按鈕（幾何見 layoutBodyStrip）。不放進鍵盤／手把焦點順序：使用者核准的順序
+    -- 只有文件樹＋導覽三鈕（主代理裁定 2026-12-12）。搜尋列：上一筆／下一筆（框架沒有 chevronUp，
+    -- 用左右箭頭、名稱在 tooltip）與清除搜尋；更新列：從頭閱讀。
+    self.stripRowHeight = buttonHeight + STRIP_PAD * 2
+    self.updateRowHeight = buttonHeight + STRIP_PAD * 4
+    self.searchPrevHitButton = makeIconButton("chevronLeft", "<", "IGUI_MinidoracatNB_SearchPrevHit",
+        NBPanel.onSearchPrevHit, nil, buttonHeight)
+    self.searchNextHitButton = makeIconButton("chevronRight", ">", "IGUI_MinidoracatNB_SearchNextHit",
+        NBPanel.onSearchNextHit, nil, buttonHeight)
+    self.searchClearButton = makeButton(0, 0, nil, buttonHeight,
+        getText("IGUI_MinidoracatNB_SearchClear"), nil, NBPanel.clearSearch, "ghost")
+    self.readFromTopButton = makeButton(0, 0, nil, buttonHeight,
+        getText("IGUI_MinidoracatNB_ReadFromTop"), nil, NBPanel.onReadFromTop, nil)
+
+    self.readColumnWidth = measureReadColumnWidth()
+
+    -- 真實最小寬取兩者的大值：工具列（chip + 右組，翻譯與字級都已量進按鈕寬）不重疊、
+    -- 導覽列（側欄窄於 640 會強制收起，所以用整個面板寬算）放得下上一則／下一則與最寬的未讀鈕。
+    local toolbarMinimumWidth = self.sidebarButton:getX() + self.sidebarButton:getWidth()
+        + TOOLBAR_BUTTON_GAP + (self.width - rightEdge) + TOOLBAR_BUTTON_GAP
+    local unreadButton = self.navUnreadButton
+    unreadButton:setTitle(getText("IGUI_MinidoracatNB_NextUnread", "999"))
+    if not UIButton then
+        unreadButton:setWidth(toolbarButtonWidth(unreadButton.title, unreadButton.iconTexture))
+    end
+    local navMinimumWidth = self.navPrevButton:getWidth() + self.navNextButton:getWidth()
+        + unreadButton:getWidth() + TOOLBAR_BUTTON_GAP * 4
+    self.minimumWidth = math.max(MINIMUM_WIDTH, math.ceil(toolbarMinimumWidth), navMinimumWidth)
+    if self.width < self.minimumWidth then
+        self:setWidth(self.minimumWidth)
+        self:recalcSize() -- 讓已建立且 anchorRight=true 的右側按鈕立即跟著新寬度移動
+    end
 
     if Focus then
         -- keyboardTargets 每幀被 Focus.render 呼叫，回的就是這同一張表（不配置）。
@@ -1421,7 +1391,7 @@ function NBPanel:sidebarWidth()
 end
 
 -- 幾何唯一的落地點。每幀從 prerender 呼叫一次，靠比對早退——縮放視窗、切換側欄、強制收合切線、
--- 搜尋開始／結束（側欄多一行狀態字）都會落在這裡，不必各自記得要重排一次版面。
+-- 搜尋開始／結束（內文多一列搜尋狀態）、更新列出現／消失都會落在這裡，不必各自記得要重排一次版面。
 function NBPanel:updateLayout()
     local sidebarWidth = self:sidebarWidth()
     local height = self:contentHeight()
@@ -1430,10 +1400,13 @@ function NBPanel:updateLayout()
     -- 面板在子元件之後畫到文件樹範圍內的東西看不到（2026-10-09 實機；ISScrollingListBox:prerender
     -- 收尾只 clearStencilRect、文件樹沒開 doRepaintStencil，:541-543，推論是那塊 stencil 沒回填）。
     local noResults = searching and #self.searchOrder == 0
+    local bodyTop = self:bodyTopHeight()
+    local showUpdate = self:isShowingUpdate()
     local contentChanged = self.layoutWidth ~= self.width or self.layoutHeight ~= self.height
         or self.layoutSidebarWidth ~= sidebarWidth
     if not contentChanged and self.layoutSearching == searching
-        and self.layoutNoResults == noResults then
+        and self.layoutNoResults == noResults and self.layoutBodyTop == bodyTop
+        and self.layoutShowUpdate == showUpdate then
         return false
     end
     self.layoutWidth = self.width
@@ -1441,11 +1414,25 @@ function NBPanel:updateLayout()
     self.layoutSidebarWidth = sidebarWidth
     self.layoutSearching = searching
     self.layoutNoResults = noResults
+    self.layoutBodyTop = bodyTop
+    self.layoutShowUpdate = showUpdate
 
-    -- 側欄由上而下：搜尋列 ->（搜尋中）狀態行 -> 未讀行 -> 文件樹。子元件都是 createChildren 建的，
-    -- updateLayout 只可能在那之後跑。未讀行與搜尋狀態行同高（同一個字型）。
+    -- 側欄由上而下：搜尋列 -> 標頭（未讀數或符合幾則＋展開／收合鈕）-> 文件樹。
+    -- 子元件都是 createChildren 建的，updateLayout 只可能在那之後跑。
     local sidebarVisible = sidebarWidth > 0
-    local treeTop = self.searchRowHeight + self.searchStatusHeight * (searching and 2 or 1)
+    local treeTop = self.searchRowHeight + self.sidebarHeaderHeight
+    if self.frameworkButtons then
+        self.sidebarButton:setActive(sidebarVisible)
+    end
+    local headerY = self.contentY + treeTop - self.sidebarHeaderHeight
+        + math.floor((self.sidebarHeaderHeight - self.collapseAllButton:getHeight()) / 2)
+    self.collapseAllButton:setX(sidebarWidth - SEARCH_PAD - self.collapseAllButton:getWidth())
+    self.collapseAllButton:setY(headerY)
+    self.expandAllButton:setX(self.collapseAllButton:getX() - SEARCH_ICON_GAP
+        - self.expandAllButton:getWidth())
+    self.expandAllButton:setY(headerY)
+    self.expandAllButton:setVisible(sidebarVisible)
+    self.collapseAllButton:setVisible(sidebarVisible)
     self.searchEntry:setVisible(sidebarVisible)
     if sidebarVisible then
         local entryX = SEARCH_PAD + self.searchLeadWidth + SEARCH_ICON_GAP
@@ -1461,20 +1448,22 @@ function NBPanel:updateLayout()
     self.docTree:setWidth(sidebarWidth)
     self.docTree:setHeight(math.max(0, height - treeTop))
     self.docTree:setVisible(sidebarVisible and not noResults)
+    -- 內文頂部帶狀區只改 y 與高：換行點只看寬度，不必重新 parse
+    self.richText:setY(self.contentY + bodyTop)
+    self.richText:setHeight(math.max(0, height - self.navHeight - bodyTop))
+    self:layoutBodyStrip()
     if not contentChanged then
         return true
     end
 
     local bodyWidth = self.width - sidebarWidth
     self.richText:setX(sidebarWidth)
-    self.richText:setY(self.contentY)
     self.richText:setWidth(bodyWidth)
-    self.richText:setHeight(math.max(0, height - self.navHeight))
     -- 文字欄有寬度上限、靠左：超出的寬度全部算進右邊界。引擎的折行、置中與圖片夾限都算在
     -- [marginLeft, width - marginRight] 之間（ISRichTextPanel.lua:653；imageFitSize），所以置中的
     -- 標題是置中在文字欄上，圖片也跟著同一欄寬。不用 maxLineWidth：置中與圖片換行不讀它。
     -- 兩邊的下限相同（10 + 捲軸 13）：文字欄沒碰到上限時左右對稱，置中的行才不會偏 6.5px。
-    local side = 10 + SCROLLBAR_WIDTH
+    local side = BODY_SIDE_MARGIN
     self.richText:setMargins(side, 10,
         math.max(side, bodyWidth - side - self.readColumnWidth), 0)
     self:layoutNav()
@@ -1500,6 +1489,34 @@ function NBPanel:SaveLayout(name, layout)
     ISCollapsableWindowJoypad.SaveLayout(self, name, layout)
 end
 
+-- 管理操作的結果：toast 之外也寫進管理視窗（NBAdmin 開著時看得到結果，不必盯著畫面角落）。
+local function adminStatus(text)
+    NBToast.show(text)
+    if NBAdmin and NBAdmin.onStatus then
+        NBAdmin.onStatus(text)
+    end
+end
+
+-- 工具列「設定」：設定視窗（NBSettings）缺席時退回語音選單（另附重設大小），
+-- 玩家仍改得到語音與尺寸；音量的退路是遊戲的「選項 -> MODS」。
+function NBPanel:onSettingsButton(button)
+    if NBSettings and NBSettings.available and NBSettings.available() then
+        NBSettings.toggle(self, button)
+    else
+        self:onVoiceLanguageButton(button)
+    end
+end
+
+-- 工具列「伺服器管理」（只有 admin 看得到）：管理視窗（NBAdmin）缺席時直接重新載入——
+-- 重建範例會覆寫伺服器檔案，只在有確認框的管理視窗裡提供。
+function NBPanel:onAdminButton(button)
+    if NBAdmin and NBAdmin.available and NBAdmin.available() then
+        NBAdmin.toggle(self, button)
+    else
+        self:onReload()
+    end
+end
+
 function NBPanel:onReload()
     if not hasAdminAccess() or not isClient() then
         return
@@ -1509,45 +1526,24 @@ function NBPanel:onReload()
         sendClientCommand(NBReader.MODULE, "reload", {})
     end)
     if ok then
-        NBToast.show(getText("IGUI_MinidoracatNB_ReloadSent"))
+        adminStatus(getText("IGUI_MinidoracatNB_ReloadSent"))
     else
-        NBToast.show(getText("IGUI_MinidoracatNB_ReloadFailed"))
+        adminStatus(getText("IGUI_MinidoracatNB_ReloadFailed"))
     end
 end
 
--- 重建範例的按鈕本身**什麼都不送**：它只開一個選單讓 admin 挑要重建哪個語系。
--- 沒有這一步的話，一次誤觸就會覆寫伺服器的 categories.txt 與 README.txt，
--- 而那兩份是服主的正式設定；原生 context menu（與語系選單同一套）是這個 UI 唯一
--- 「動手前先講清楚」的地方，所以兩個選項的文字都必須明說會覆寫 categories.txt。
--- 語系選單只有 CH／EN，與 NBClient.requestExamplePack 的白名單同一份契約——
--- 範例文字是人手寫的資源，只有這兩份存在。
-function NBPanel:onExamples(button)
-    if not hasAdminAccess() or not isClient() then
-        return
-    end
-    local menu = ISContextMenu.get(0,
-        button:getAbsoluteX(), button:getAbsoluteY() + button:getHeight())
-    if not menu then
-        return
-    end
-    menu:addOption(getText("IGUI_MinidoracatNB_ExamplesLangCH"),
-        self, NBPanel.onExamplesLanguageSelected, "CH")
-    menu:addOption(getText("IGUI_MinidoracatNB_ExamplesLangEN"),
-        self, NBPanel.onExamplesLanguageSelected, "EN")
-end
-
--- 選單裡真正動手的那一步。與 onReload 不同的是它**有 ack**：送出只代表指令上路了，
--- 真正的結果（成功幾檔／寫入失敗／冷卻中／權限不足）由 NBPanel.onExamplesStatus
--- 出第二則 toast。權限在這裡再驗一次：選單開著的期間服主可能當場撤掉權限。
--- 送出成功的 toast 帶語系代碼——admin 連按兩次挑了不同語系時，兩則 toast 必須分得出來。
+-- 重建範例真正動手的那一步（管理視窗的確認框按下確定後呼叫）。與 onReload 不同的是它**有 ack**：
+-- 送出只代表指令上路了，真正的結果（成功幾檔／寫入失敗／冷卻中／權限不足）由
+-- NBPanel.onExamplesStatus 出第二則。權限在這裡再驗一次：確認框開著的期間服主可能當場撤掉權限。
+-- 送出成功的訊息帶語系代碼——admin 連按兩次挑了不同語系時，兩則必須分得出來。
 function NBPanel:onExamplesLanguageSelected(language)
     if not hasAdminAccess() or not isClient() then
         return
     end
     if Client.requestExamplePack(language) then
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesSent", tostring(language)))
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesSent", tostring(language)))
     else
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesSendFailed"))
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesSendFailed"))
     end
 end
 
@@ -1632,6 +1628,8 @@ function NBPanel:onVoiceLanguageButton(button)
             self, NBPanel.onVoiceActorSelected, name)
         actorMenu:setOptionChecked(option, actor == name)
     end
+    -- 設定視窗缺席時這份選單是「設定」鈕的退路：重設大小原本在工具列，搬走後只剩這裡
+    menu:addOption(getText("IGUI_MinidoracatNB_ResetSize"), self, NBPanel.resetToDefaultSize)
 end
 
 function NBPanel:onVoiceLanguageSelected(code)
@@ -1652,23 +1650,6 @@ function NBPanel:onVoiceActorSelected(actor)
     end
     NBToast.show(getText("IGUI_MinidoracatNB_VoiceActorSelected",
         getText("IGUI_MinidoracatNB_VoiceActor_" .. Options.voiceActor())))
-    NBPanel.previewVoice()
-end
-
-function NBPanel:onVolumeChanged(value, slider)
-    if slider.dragInside then NBPanel.stopVoicePreview() end
-    if value == Options.volumePercent() then return end
-    local saved = Options.setVolumePercent(value, not slider.dragInside)
-    if not slider.dragInside then
-        if not saved then NBToast.show(getText("IGUI_MinidoracatNB_VolumeSaveFailed")) end
-        NBPanel.previewVoice()
-    end
-end
-
-function NBPanel:onVolumeCommitted(slider)
-    if not Options.setVolumePercent(slider:getCurrentValue(), true) then
-        NBToast.show(getText("IGUI_MinidoracatNB_VolumeSaveFailed"))
-    end
     NBPanel.previewVoice()
 end
 
@@ -1705,14 +1686,14 @@ function NBPanel.onExamplesStatus(payload)
     end
     local kind = rawget(payload, "kind")
     if kind == "success" then
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesDone",
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesDone",
             tostring(rawget(payload, "count"))))
     elseif kind == "failed" then
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesWriteFailed"))
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesWriteFailed"))
     elseif kind == "cooldown" then
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesCooldown"))
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesCooldown"))
     elseif kind == "forbidden" then
-        NBToast.show(getText("IGUI_MinidoracatNB_ExamplesForbidden"))
+        adminStatus(getText("IGUI_MinidoracatNB_ExamplesForbidden"))
     end
 end
 
@@ -1954,9 +1935,30 @@ function NBPanel:renderSelected(markRead)
     -- 即使渲染失敗也標記已讀：玩家確實開啟並看到了錯誤占位。若保留未讀，一個永久壞掉的公告檔
     -- 會讓 PopupMode=unread 每場強制彈窗糾纏玩家（違反「玩家不被打擾」），比丟失未讀點更糟；
     -- 渲染失敗本身已寫 console log 供服主排查。
+    -- 這裡也是更新提示（updatedFileId）唯一的清除點：標成已讀就是看過新版了。
     if markRead then
         Client.markRead(entry.id)
+        if self.updatedFileId == entry.id then
+            self.updatedFileId = nil
+        end
     end
+end
+
+-- 同篇更新：正在讀的公告被伺服器改了。setSnapshot 不替玩家標已讀（捲動位置也不動），
+-- 內文頂端多一列「這則公告已更新」＋「從頭閱讀」；換到別篇再回來、或面板關掉再開，也算讀過。
+function NBPanel:isShowingUpdate()
+    return self.updatedFileId ~= nil and self.updatedFileId == self.selectedFileId
+end
+
+function NBPanel:onReadFromTop()
+    if not self:isShowingUpdate() then
+        return
+    end
+    self:renderSelected(true)
+    self.richText:setYScroll(0)
+    self:refreshTreeUnread()
+    self:refreshNav()
+    self:updateLayout()
 end
 
 -- 每個非空 chunk 的內容座標框（boxes[chunkIndex] = {x1, x2, y1, y2, font}）。
@@ -2429,19 +2431,12 @@ function NBPanel:setAllCategoriesExpanded(expanded)
     self:rebuildTree()
 end
 
--- 玩家自己把側欄收起來的時候一併打開：分類全開卻沒有目錄可看，這顆按鈕在畫面上
--- 就等於沒反應。窄視窗的強制收合**不在此列**——那是版面限制、不是玩家的意思，
--- 硬開只會把內文擠爆；偏好照樣寫下去，拉寬之後目錄自己回來。
+-- 兩顆批次鈕在側欄標頭裡、隨側欄隱藏，所以按得到時側欄一定開著；側欄與側欄偏好一律不動。
+-- 全部收合是「把清單收乾淨」，不是「把目錄關掉」——那是側欄開關的事。
 function NBPanel:onExpandAllCategories()
     self:setAllCategoriesExpanded(true)
-    if self.sidebarCollapsed == true then
-        self.sidebarCollapsed = false
-        Client.setSidebarCollapsedPreference(false)
-    end
 end
 
--- 全部收合只收分類：側欄與側欄偏好一律不動。玩家要的是「把清單收乾淨」，
--- 不是「把目錄關掉」——那是側欄開關的事。
 function NBPanel:onCollapseAllCategories()
     self:setAllCategoriesExpanded(false)
 end
@@ -2595,18 +2590,35 @@ function NBPanel:onSearchOtherKey(key)
     if key ~= KEY_ESCAPE then
         return
     end
+    self:clearSearch()
+end
+
+-- Esc 與內文搜尋列的「清除搜尋」：清空輸入框、離開輸入框，立刻回到一般目錄。
+function NBPanel:clearSearch()
     self.searchEntry:setText("")
     self.searchEntry:unfocus()
     self:pollSearchText()
 end
 
--- Enter／Shift+Enter：在本篇命中之間前後移動；走到頭就換到目錄順序的下一份（上一份）命中公告，
--- 最後一份之後回到第一份。換公告走 revealFile 並標成已讀：按 Enter 就是要看，和點目錄同一件事。
+-- Enter／Shift+Enter 與搜尋列的上一筆／下一筆共用 stepSearchHit。
 function NBPanel:onSearchEnter()
+    self:stepSearchHit(shiftHeld() and -1 or 1)
+end
+
+function NBPanel:onSearchPrevHit()
+    self:stepSearchHit(-1)
+end
+
+function NBPanel:onSearchNextHit()
+    self:stepSearchHit(1)
+end
+
+-- step = 1 往下、-1 往上：在本篇命中之間前後移動；走到頭就換到目錄順序的下一份（上一份）命中公告，
+-- 最後一份之後回到第一份。換公告走 revealFile 並標成已讀：要看下一筆就是要看，和點目錄同一件事。
+function NBPanel:stepSearchHit(step)
     if not self:isSearching() then
         return
     end
-    local step = shiftHeld() and -1 or 1
     local target = self.searchHitIndex + step
     if target >= 1 and target <= #self.searchHits then
         self.searchHitIndex = target
@@ -2829,10 +2841,9 @@ function NBPanel:drawSearchHits()
     end
 end
 
--- 側欄搜尋列：底色（同文件樹，看起來是同一條側欄）、左側放大鏡（缺圖示退成文字標籤），
--- 搜尋中再加一行狀態字（本篇第幾筆／本篇沒有）；沒有任何命中時文件樹藏起來（updateLayout），
--- 底色畫到側欄底、空狀態寫在原處。輸入框是原生子元件，自己畫框與提示字。
--- 狀態字只在數字或寬度變了才重排，每幀不配置字串。
+-- 側欄搜尋列：底色（同文件樹，看起來是同一條側欄）、左側放大鏡（缺圖示退成文字標籤）；
+-- 沒有任何命中時文件樹藏起來（updateLayout），底色畫到側欄底、空狀態寫在原處。
+-- 輸入框是原生子元件，自己畫框與提示字。本篇第幾筆寫在內文的搜尋列（drawSearchStrip），側欄收起也看得到。
 function NBPanel:drawSidebarSearch()
     local width = self:sidebarWidth()
     if width <= 0 then
@@ -2853,38 +2864,8 @@ function NBPanel:drawSidebarSearch()
             top + math.floor((self.searchRowHeight - getTextManager():getFontHeight(UIFont.Small)) / 2),
             color.r, color.g, color.b, color.a, UIFont.Small)
     end
-    if not self:isSearching() then
-        return
-    end
-
-    local available = width - SEARCH_PAD * 2
-    local total = #self.searchHits
-    local matched = #self.searchOrder
-    local cache = self.searchStatusCache
-    if not cache or cache.index ~= self.searchHitIndex or cache.total ~= total
-        or cache.matched ~= matched or cache.width ~= available then
-        local text = ""
-        if matched > 0 and total > 0 then
-            text = getText("IGUI_MinidoracatNB_SearchHitPosition",
-                tostring(self.searchHitIndex), tostring(total))
-        elseif matched > 0 then
-            text = getText("IGUI_MinidoracatNB_SearchNoHitHere")
-        end
-        cache = {
-            index = self.searchHitIndex,
-            total = total,
-            matched = matched,
-            width = available,
-            fit = text ~= "" and truncateToWidth(text, UIFont.NewSmall, available) or "",
-        }
-        self.searchStatusCache = cache
-    end
-    if cache.fit ~= "" then
-        self:drawText(cache.fit, SEARCH_PAD, top + self.searchRowHeight + SEARCH_STATUS_PAD,
-            color.r, color.g, color.b, color.a, UIFont.NewSmall)
-    end
     if noResults then
-        self:drawSearchEmptyState(available)
+        self:drawSearchEmptyState(width - SEARCH_PAD * 2)
     end
 end
 
@@ -2922,7 +2903,8 @@ function NBPanel:onSidebarToggle()
     Client.setSidebarCollapsedPreference(collapsed)
 end
 
--- 側欄的未讀行（搜尋列與文件樹之間）：沒有它，玩家要把每個分類展開、捲到底才知道還剩幾則。
+-- 側欄標頭左邊的未讀數（右邊是全部展開／收合鈕）：沒有它，玩家要把每個分類展開、捲到底才知道還剩幾則。
+-- 搜尋中改寫「符合 N 則」（命中的公告數）；全部未讀數改到導覽列（drawNavBar）。
 -- 只有字、沒有「全部已讀」：使用者裁定不做，怕玩家跳過重要公告（2026-11-17）。
 -- 字串只在數字或寬度變了才重建，每幀不配置。
 function NBPanel:drawUnreadSummary()
@@ -2930,22 +2912,31 @@ function NBPanel:drawUnreadSummary()
     if width <= 0 then
         return
     end
-    local count = Client.getUnreadCount()
-    local available = width - SEARCH_PAD * 2
+    local searching = self:isSearching()
+    local count = searching and #self.searchOrder or Client.getUnreadCount()
+    local available = math.max(0, self.expandAllButton:getX() - SEARCH_ICON_GAP - SEARCH_PAD)
     local cache = self.unreadSummaryCache
-    if not cache or cache.count ~= count or cache.width ~= available then
-        local text = count > 0 and getText("IGUI_MinidoracatNB_UnreadCount", tostring(count))
-            or getText("IGUI_MinidoracatNB_UnreadNone")
+    if not cache or cache.count ~= count or cache.width ~= available or cache.searching ~= searching then
+        local text
+        if searching then
+            text = getText("IGUI_MinidoracatNB_SearchMatchCount", tostring(count))
+        elseif count > 0 then
+            text = getText("IGUI_MinidoracatNB_UnreadCount", tostring(count))
+        else
+            text = getText("IGUI_MinidoracatNB_UnreadNone")
+        end
         cache = {
             count = count,
+            searching = searching,
             width = available,
             fit = truncateToWidth(text, UIFont.NewSmall, available),
         }
         self.unreadSummaryCache = cache
     end
-    local color = count > 0 and COLORS.TAB_TEXT_SELECTED or COLORS.TAB_TEXT_UNSELECTED
+    local color = (count > 0 and not searching) and COLORS.TAB_TEXT_SELECTED or COLORS.TAB_TEXT_UNSELECTED
     self:drawText(cache.fit, SEARCH_PAD,
-        self.docTree:getY() - self.searchStatusHeight + SEARCH_STATUS_PAD,
+        self.docTree:getY() - self.sidebarHeaderHeight + math.floor((self.sidebarHeaderHeight
+            - getTextManager():getFontHeight(UIFont.NewSmall)) / 2),
         color.r, color.g, color.b, color.a, UIFont.NewSmall)
 end
 
@@ -3012,17 +3003,27 @@ function NBPanel:refreshNav()
     -- 位置字的欄寬照最寬的寫法（n／n）留：翻頁時「下一則」不會跟著數字寬度左右跳。
     self.navSlotWidth = getTextManager():MeasureStringX(UIFont.NewSmall,
         getText("IGUI_MinidoracatNB_NavPosition", total, total))
+    -- 搜尋中側欄標頭改寫符合幾則，全部未讀數搬到這裡（未讀鈕左邊）
+    if self:isSearching() then
+        self.navUnreadAllText = getText("IGUI_MinidoracatNB_UnreadAll", tostring(unread))
+        self.navUnreadAllWidth = getTextManager():MeasureStringX(UIFont.NewSmall, self.navUnreadAllText)
+    else
+        self.navUnreadAllText = ""
+    end
     self:layoutNav()
 end
 
 -- 導覽列的幾何：上一則、位置字、下一則靠左，「下一則未讀」靠右；中間放不下位置字就不留那一欄。
 -- 未讀鈕的寬度跟著數字與圖示變，所以除了 updateLayout，refreshNav 與手把圖示切換也會來。
+-- 框架按鈕換標題／圖示時自己重算寬度；原生按鈕在這裡算。
 function NBPanel:layoutNav()
     local prevButton, nextButton = self.navPrevButton, self.navNextButton
     local unreadButton = self.navUnreadButton
     local y = self.contentY + self:contentHeight() - self.navHeight + 1
-    unreadButton:setWidth(toolbarButtonWidth(unreadButton.title,
-        unreadButton.iconTexture or unreadButton.isJoypad))
+    if not self.frameworkButtons then
+        unreadButton:setWidth(toolbarButtonWidth(unreadButton.title,
+            unreadButton.iconTexture or unreadButton.isJoypad))
+    end
     unreadButton:setX(self.width - TOOLBAR_BUTTON_GAP - unreadButton:getWidth())
     unreadButton:setY(y)
     prevButton:setX(self:sidebarWidth() + TOOLBAR_BUTTON_GAP)
@@ -3036,6 +3037,14 @@ function NBPanel:layoutNav()
     end
     nextButton:setX(nextX)
     nextButton:setY(y)
+    -- 「全部未讀 N 則」緊貼未讀鈕左邊；和下一則之間放不下就不畫
+    self.navUnreadAllX = nil
+    if self.navUnreadAllText and self.navUnreadAllText ~= "" then
+        local textX = unreadButton:getX() - TOOLBAR_BUTTON_GAP - self.navUnreadAllWidth
+        if textX >= nextX + nextButton:getWidth() + TOOLBAR_BUTTON_GAP then
+            self.navUnreadAllX = textX
+        end
+    end
 end
 
 function NBPanel:drawNavBar()
@@ -3045,10 +3054,14 @@ function NBPanel:drawNavBar()
     local border = COLORS.BORDER
     self:drawRect(x, y, self.width - x, self.navHeight, tray.a, tray.r, tray.g, tray.b)
     self:drawRect(x, y, self.width - x, 1, border.a, border.r, border.g, border.b)
+    local color = COLORS.TAB_TEXT_UNSELECTED
+    local textY = y + math.floor((self.navHeight - getTextManager():getFontHeight(UIFont.NewSmall)) / 2)
     if self.navSlotX and self.navPositionText ~= "" then
-        local color = COLORS.TAB_TEXT_UNSELECTED
-        self:drawTextCentre(self.navPositionText, self.navSlotX + self.navSlotWidth / 2,
-            y + math.floor((self.navHeight - getTextManager():getFontHeight(UIFont.NewSmall)) / 2),
+        self:drawTextCentre(self.navPositionText, self.navSlotX + self.navSlotWidth / 2, textY,
+            color.r, color.g, color.b, color.a, UIFont.NewSmall)
+    end
+    if self.navUnreadAllX then
+        self:drawText(self.navUnreadAllText, self.navUnreadAllX, textY,
             color.r, color.g, color.b, color.a, UIFont.NewSmall)
     end
 end
@@ -3119,15 +3132,9 @@ if Focus then
         end
         if held ~= self.navJoypad then
             self.navJoypad = held
-            if held then
-                self.navPrevButton:setJoypadButton(Joypad.Texture.LBumper)
-                self.navNextButton:setJoypadButton(Joypad.Texture.RBumper)
-                self.navUnreadButton:setJoypadButton(Joypad.Texture.YButton)
-            else
-                self.navPrevButton:clearJoypadButton()
-                self.navNextButton:clearJoypadButton()
-                self.navUnreadButton:clearJoypadButton()
-            end
+            self:setNavGlyph(self.navPrevButton, held and Joypad.Texture.LBumper)
+            self:setNavGlyph(self.navNextButton, held and Joypad.Texture.RBumper)
+            self:setNavGlyph(self.navUnreadButton, held and Joypad.Texture.YButton)
             self:layoutNav()
         end
         if held then
@@ -3137,6 +3144,18 @@ if Focus then
                 self:scrollBody((axis > 0 and 20 or -20) * UIManager.getMillisSinceLastRender() / 33.3)
             end
         end
+    end
+end
+
+-- 導覽鈕的手把按鍵圖示（texture＝false 收回）。框架按鈕把圖示本身換成按鍵貼圖（原色、16px），
+-- 放手後換回原本的 Icons key；原生按鈕用自己的 joypad 圖示欄位。
+function NBPanel:setNavGlyph(button, texture)
+    if self.frameworkButtons then
+        button:setIcon(texture or button.nbIcon)
+    elseif texture then
+        button:setJoypadButton(texture)
+    else
+        button:clearJoypadButton()
     end
 end
 
@@ -3175,15 +3194,7 @@ function NBPanel:drawContentPlaceholder()
     local lineHeight = getTextManager():getFontHeight(UIFont.NewSmall)
     local centreX = x + width / 2
     if self.contentState == "error" then
-        local blockHeight = lineHeight * 2 + 24
-        local blockY = y + math.max(8, (height - blockHeight) / 2)
-        local textColor = COLORS.ERROR_TEXT
-        Skin.fill(self, x + 10, blockY, width - 20, blockHeight, COLORS.ERROR_BG)
-        self:drawTextCentre(getText("IGUI_MinidoracatNB_ParseError"), centreX, blockY + 10,
-            textColor.r, textColor.g, textColor.b, textColor.a, UIFont.NewSmall)
-        self:drawTextCentre(getText("IGUI_MinidoracatNB_ParseErrorHint"), centreX,
-            blockY + 14 + lineHeight,
-            textColor.r, textColor.g, textColor.b, textColor.a, UIFont.NewSmall)
+        self:drawErrorBanner(x, y + self:bodyTopHeight(), width, lineHeight)
         return
     end
 
@@ -3197,12 +3208,215 @@ function NBPanel:drawContentPlaceholder()
     end
     local textColor = COLORS.PLACEHOLDER_TEXT
     local textY = y + math.max(8, height / 2 - lineHeight / 2)
+    if self.contentState == "timeout" then
+        -- 缺圖示（框架 rev<14、資產缺）只剩字，不留空位
+        drawIcon(self, "clock", math.floor(centreX - TOOLBAR_ICON_SIZE / 2),
+            textY - TOOLBAR_ICON_SIZE - 6, TOOLBAR_ICON_SIZE, COLORS.ACCENT_AMBER)
+    end
     self:drawTextCentre(getText(key), centreX, textY,
         textColor.r, textColor.g, textColor.b, textColor.a, UIFont.NewSmall)
     if hintKey then
         self:drawTextCentre(getText(hintKey), centreX, textY + lineHeight + 4,
             textColor.r, textColor.g, textColor.b, textColor.a, UIFont.NewSmall)
     end
+end
+
+-- 解析錯誤的頂部橫幅：警告圖示＋標題、哪一個檔、接下來能做什麼。服主拿到截圖就知道要修哪一份。
+-- 字串在檔名或寬度變了才重排（截到橫幅寬），每幀不配置。
+function NBPanel:drawErrorBanner(x, top, width, lineHeight)
+    local pad = 10
+    local bannerX, bannerY, bannerWidth = x + pad, top + 8, math.max(0, width - pad * 2)
+    local available = bannerWidth - pad * 2
+    local cache = self.errorBannerCache
+    if not cache or cache.id ~= self.selectedFileId or cache.width ~= available then
+        local fit = function(text) return truncateToWidth(text, UIFont.NewSmall, available) end
+        cache = {
+            id = self.selectedFileId,
+            width = available,
+            title = fit(getText("IGUI_MinidoracatNB_ParseError")),
+            file = fit(getText("IGUI_MinidoracatNB_ParseErrorFile", tostring(self.selectedFileId or ""))),
+            hint = fit(getText("IGUI_MinidoracatNB_ParseErrorHint")),
+        }
+        self.errorBannerCache = cache
+    end
+    local errorColor = COLORS.ERROR_TEXT
+    Skin.fill(self, bannerX, bannerY, bannerWidth, lineHeight * 3 + pad * 2 + 8, COLORS.ERROR_BG)
+    Skin.border(self, bannerX, bannerY, bannerWidth, lineHeight * 3 + pad * 2 + 8, errorColor)
+    local textX = bannerX + pad
+    local titleX = textX
+    if drawIcon(self, "warning", textX, bannerY + pad + math.floor((lineHeight - TOOLBAR_ICON_SIZE) / 2),
+        TOOLBAR_ICON_SIZE, errorColor) then
+        titleX = textX + TOOLBAR_ICON_SIZE + SEARCH_ICON_GAP
+    end
+    local lineY = bannerY + pad
+    self:drawText(cache.title, titleX, lineY,
+        errorColor.r, errorColor.g, errorColor.b, errorColor.a, UIFont.NewSmall)
+    local fileColor = COLORS.TAB_TEXT_SELECTED
+    lineY = lineY + lineHeight + 4
+    self:drawText(cache.file, textX, lineY,
+        fileColor.r, fileColor.g, fileColor.b, fileColor.a, UIFont.NewSmall)
+    local hintColor = COLORS.TAB_TEXT_UNSELECTED
+    lineY = lineY + lineHeight + 4
+    self:drawText(cache.hint, textX, lineY,
+        hintColor.r, hintColor.g, hintColor.b, hintColor.a, UIFont.NewSmall)
+end
+
+-- 內文頂部帶狀區由上而下：搜尋列（搜尋中）-> 麵包屑（有選取）-> 更新列（選取的這篇剛被更新）。
+-- 高度加總就是 bodyTopHeight（updateLayout 每幀比對），richText 跟著往下讓。
+function NBPanel:bodySearchHeight()
+    return self:isSearching() and self.stripRowHeight or 0
+end
+
+function NBPanel:breadcrumbHeight()
+    return getTextManager():getFontHeight(UIFont.NewSmall) + BREADCRUMB_PAD
+end
+
+function NBPanel:bodyTopHeight()
+    local height = self:bodySearchHeight()
+    if not self.selectedFileId then
+        return height
+    end
+    height = height + self:breadcrumbHeight()
+    if self:isShowingUpdate() then
+        height = height + self.updateRowHeight
+    end
+    return height
+end
+
+-- 帶狀區按鈕的幾何（updateLayout 呼叫）。搜尋列：清除搜尋靠右，上一筆／下一筆在它左邊，
+-- 字從左邊寫到按鈕前截斷——按鈕不跟著字寬跑，翻筆時不會左右跳。更新列：從頭閱讀靠框的右緣。
+function NBPanel:layoutBodyStrip()
+    local right = self.width - BODY_SIDE_MARGIN
+    local searching = self:isSearching()
+    local clearButton = self.searchClearButton
+    local nextButton, prevButton = self.searchNextHitButton, self.searchPrevHitButton
+    local y = self.contentY + STRIP_PAD
+    clearButton:setX(right - clearButton:getWidth())
+    clearButton:setY(y)
+    nextButton:setX(clearButton:getX() - TOOLBAR_BUTTON_GAP * 2 - nextButton:getWidth())
+    nextButton:setY(y)
+    prevButton:setX(nextButton:getX() - TOOLBAR_BUTTON_GAP - prevButton:getWidth())
+    prevButton:setY(y)
+    clearButton:setVisible(searching)
+    nextButton:setVisible(searching)
+    prevButton:setVisible(searching)
+    -- 一則都沒命中時沒有可走的筆（noResults 在 updateLayout 的比對鍵裡，有無命中一變就會重排到這裡）
+    local canStep = searching and #self.searchOrder > 0
+    nextButton:setEnable(canStep)
+    prevButton:setEnable(canStep)
+
+    local readButton = self.readFromTopButton
+    readButton:setX(right - STRIP_PAD - readButton:getWidth())
+    readButton:setY(self.contentY + self:bodySearchHeight() + self:breadcrumbHeight() + STRIP_PAD * 2)
+    readButton:setVisible(self:isShowingUpdate())
+end
+
+-- 內文的搜尋列：「搜尋：查詢字」＋本篇第幾筆（本篇沒有／一則都沒有），右邊是上一筆、下一筆、清除搜尋。
+-- 字串只在查詢、筆數或寬度變了才重排，每幀不配置。
+function NBPanel:drawSearchStrip()
+    if not self:isSearching() then
+        return
+    end
+    local x = self:sidebarWidth()
+    local top = self.contentY
+    local height = self.stripRowHeight
+    local tray, border = COLORS.TAB_TRAY_BG, COLORS.BORDER
+    self:drawRect(x, top, self.width - x, height, tray.a, tray.r, tray.g, tray.b)
+    self:drawRect(x, top + height - 1, self.width - x, 1, border.a, border.r, border.g, border.b)
+    local textX = x + BODY_SIDE_MARGIN
+    local available = math.max(0, self.searchPrevHitButton:getX() - TOOLBAR_BUTTON_GAP - textX)
+    local total, matched = #self.searchHits, #self.searchOrder
+    local cache = self.searchStripCache
+    if not cache or cache.query ~= self.searchDisplayQuery or cache.index ~= self.searchHitIndex
+        or cache.total ~= total or cache.matched ~= matched or cache.width ~= available then
+        local active = truncateToWidth(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
+            UIFont.NewSmall, available)
+        local status
+        if matched == 0 then
+            status = getText("IGUI_MinidoracatNB_SearchMatchCount", "0")
+        elseif total > 0 then
+            status = getText("IGUI_MinidoracatNB_SearchHitPosition",
+                tostring(self.searchHitIndex), tostring(total))
+        else
+            status = getText("IGUI_MinidoracatNB_SearchNoHitHere")
+        end
+        local offset = getTextManager():MeasureStringX(UIFont.NewSmall, active) + SEARCH_ICON_GAP * 2
+        local rest = available - offset
+        cache = {
+            query = self.searchDisplayQuery,
+            index = self.searchHitIndex,
+            total = total,
+            matched = matched,
+            width = available,
+            active = active,
+            statusOffset = offset,
+            status = rest > 0 and truncateToWidth(status, UIFont.NewSmall, rest) or "",
+        }
+        self.searchStripCache = cache
+    end
+    local textY = top + math.floor((height - getTextManager():getFontHeight(UIFont.NewSmall)) / 2)
+    local strong, muted = COLORS.TAB_TEXT_SELECTED, COLORS.TAB_TEXT_UNSELECTED
+    self:drawText(cache.active, textX, textY, strong.r, strong.g, strong.b, strong.a, UIFont.NewSmall)
+    if cache.status ~= "" then
+        self:drawText(cache.status, textX + cache.statusOffset, textY,
+            muted.r, muted.g, muted.b, muted.a, UIFont.NewSmall)
+    end
+end
+
+-- 更新列：琥珀框＋重新整理圖示（缺圖示只剩字）＋「這則公告已更新」，右邊是從頭閱讀鈕。
+function NBPanel:drawUpdateBanner()
+    if not self:isShowingUpdate() then
+        return
+    end
+    local left = self:sidebarWidth() + BODY_SIDE_MARGIN
+    local width = math.max(0, self.width - BODY_SIDE_MARGIN - left)
+    local boxY = self.contentY + self:bodySearchHeight() + self:breadcrumbHeight() + STRIP_PAD
+    local boxHeight = self.updateRowHeight - STRIP_PAD * 2
+    local accent = COLORS.ACCENT_AMBER
+    Skin.fill(self, left, boxY, width, boxHeight, COLORS.TAB_TRAY_BG)
+    Skin.border(self, left, boxY, width, boxHeight, accent)
+    local textX = left + STRIP_PAD * 2
+    if drawIcon(self, "reload", textX, boxY + math.floor((boxHeight - TOOLBAR_ICON_SIZE) / 2),
+        TOOLBAR_ICON_SIZE, accent) then
+        textX = textX + TOOLBAR_ICON_SIZE + SEARCH_ICON_GAP
+    end
+    local available = math.max(0, self.readFromTopButton:getX() - SEARCH_ICON_GAP - textX)
+    local cache = self.updateBannerCache
+    if not cache or cache.width ~= available then
+        cache = { width = available,
+            fit = truncateToWidth(getText("IGUI_MinidoracatNB_NoticeUpdated"), UIFont.NewSmall, available) }
+        self.updateBannerCache = cache
+    end
+    local color = COLORS.TAB_TEXT_SELECTED
+    self:drawText(cache.fit, textX,
+        boxY + math.floor((boxHeight - getTextManager():getFontHeight(UIFont.NewSmall)) / 2),
+        color.r, color.g, color.b, color.a, UIFont.NewSmall)
+end
+
+-- 麵包屑：「分類 > 日期」（標題沒拆出日期就只有分類）。與內文左緣對齊、暗色小字，
+-- 側欄收起或搜尋跳到別的分類時也看得出這一則在哪裡。字串在公告、快照或寬度變了才重排。
+function NBPanel:drawBreadcrumb()
+    local fileId = self.selectedFileId
+    if not fileId then
+        return
+    end
+    local x = self:sidebarWidth() + BODY_SIDE_MARGIN
+    local available = math.max(0, self.width - x - BODY_SIDE_MARGIN)
+    local cache = self.breadcrumbCache
+    if not cache or cache.id ~= fileId or cache.snapshot ~= self.snapshot
+        or cache.width ~= available then
+        local entry = self.fileEntries[fileId]
+        local text = self:categoryLabel(self.fileCategory[fileId] or ROOT_CATEGORY)
+        if entry and entry.date then
+            text = text .. BREADCRUMB_SEPARATOR .. entry.date
+        end
+        cache = { id = fileId, snapshot = self.snapshot, width = available,
+            fit = truncateToWidth(text, UIFont.NewSmall, available) }
+        self.breadcrumbCache = cache
+    end
+    local color = COLORS.PLACEHOLDER_TEXT
+    self:drawText(cache.fit, x, self.contentY + self:bodySearchHeight() + BREADCRUMB_PAD,
+        color.r, color.g, color.b, color.a, UIFont.NewSmall)
 end
 
 -- prerender／render 整段覆寫、不再呼叫父類版本：父類（ISCollapsableWindow.lua:152-177 /
@@ -3223,7 +3437,7 @@ function NBPanel:prerender()
     -- 收合時面板只剩標題列這一條：疊色改四角圓（否則下兩角的直角會從面板底的弧線外露出來）、
     -- 不畫分隔線（外框就是底線）、不畫工具列與占位——原版 drawRect／drawTextCentre 靠 isCollapsed
     -- 守衛不畫（ISUIElement.lua:1191-1197,:1280-1284），9-slice 沒有那道守衛，得自己跳過。
-    Skin.fill(self, 0, 0, width, height, COLORS.BG_PANEL)
+    Skin.fill(self, 0, 0, width, height, COLORS.BG_WINDOW)
     Skin.fill(self, 0, 0, width, th, COLORS.TITLEBAR_FILL, not self.isCollapsed)
     if not self.isCollapsed then
         local border = COLORS.BORDER
@@ -3243,6 +3457,9 @@ function NBPanel:prerender()
         self:drawSidebarDivider()
         self:drawSidebarSearch()
         self:drawUnreadSummary()
+        self:drawSearchStrip()
+        self:drawBreadcrumb()
+        self:drawUpdateBanner()
         self:drawContentPlaceholder()
         self:drawNavBar()
     end
@@ -3346,7 +3563,8 @@ function NBPanel:onMouseDown(x, y)
     return true
 end
 
-function NBPanel:setSnapshot(snapshot, preferredId)
+-- changed：這次快照內容變了的公告（{id = true}）；首次載入、換語言時是 nil。
+function NBPanel:setSnapshot(snapshot, preferredId, changed)
     self.snapshot = snapshot
     -- 選取以**裸檔名**保存：分類只是顯示上的分組，公告換了目錄仍是同一份公告。
     local targetId = preferredId or self.selectedFileId
@@ -3371,19 +3589,18 @@ function NBPanel:setSnapshot(snapshot, preferredId)
         -- 預設選取不展開分類：firstFileId 已經挑展開中的；全部收合就讓目錄維持玩家留下的樣子
         self:selectFile(targetId, self:getIsVisible())
     else
-        -- revealFile：目標所在的分類被玩家收起來時先展開，否則選取的公告在目錄上看不到
-        self:revealFile(targetId, self:getIsVisible())
-    end
-end
-
-function NBPanel:finishVolumeInteraction()
-    if self.volumeSlider and self.volumeSlider.dragInside then
-        ISSliderPanel.onMouseUp(self.volumeSlider, 0, 0)
-        if not Options.setVolumePercent(self.volumeSlider:getCurrentValue(), true) then
-            NBToast.show(getText("IGUI_MinidoracatNB_VolumeSaveFailed"))
+        -- 同篇更新：正在讀的這篇被改了。面板開著就不替玩家標已讀、捲動不動、亮更新列，
+        -- 之後的通知照常發「公告更新」；面板關著或收合時內文回到開頭，打開時（setVisible）才算讀過。
+        local watching = self:getIsVisible() and not self.isCollapsed
+        if changed ~= nil and changed[targetId] == true then
+            self.updatedFileId = targetId
+            if not watching then
+                self.lastRenderedFileId = nil
+            end
         end
+        -- revealFile：目標所在的分類被玩家收起來時先展開，否則選取的公告在目錄上看不到
+        self:revealFile(targetId, watching and self.updatedFileId ~= targetId)
     end
-    NBPanel.stopVoicePreview()
 end
 
 -- Toggle UI changes Java visibility directly, bypassing the Lua setVisible.
@@ -3391,7 +3608,7 @@ end
 function NBPanel:update()
     ISCollapsableWindowJoypad.update(self)
     if not self:getIsVisible() or self.isCollapsed then
-        self:finishVolumeInteraction()
+        NBPanel.stopVoicePreview()
         -- 收合、或被 Toggle UI 直接藏起來時輸入框若還聚焦，遊戲按鍵會一直被擋；手把與鍵盤焦點
         -- 留在看不見的面板上也一樣。進入隱藏時各放掉一次
         if not self.searchFocusReleased then
@@ -3429,9 +3646,16 @@ function NBPanel:setVisible(visible)
             end
         end
     else
-        self:finishVolumeInteraction()
+        NBPanel.stopVoicePreview()
         self:releaseSearchFocus()
         self:releaseFocusInput()
+        -- 設定／管理視窗錨在面板上，面板關了它們不該留在畫面上
+        if NBSettings and NBSettings.close then
+            NBSettings.close()
+        end
+        if NBAdmin and NBAdmin.close then
+            NBAdmin.close()
+        end
     end
 end
 
@@ -3440,10 +3664,12 @@ end
 function NBPanel.defaultSize()
     local screenWidth = getCore():getScreenWidth()
     local screenHeight = getCore():getScreenHeight()
-    -- 比例 → 可讀性上限 → 螢幕邊界 → 最小尺寸，四道依序夾限
+    -- 比例 → 一欄完整文字的下限 → 上限（螢幕寬 0.72、可讀性上限、螢幕邊界）→ 最小尺寸，依序夾限
     local width = math.floor(screenWidth * DEFAULT_WIDTH_RATIO)
     local height = math.floor(screenHeight * DEFAULT_HEIGHT_RATIO)
-    width = math.min(width, MAX_DEFAULT_WIDTH, screenWidth - SCREEN_MARGIN)
+    width = math.max(width, SIDEBAR_MAX_WIDTH + measureReadColumnWidth() + BODY_SIDE_MARGIN * 2)
+    width = math.min(width, math.floor(screenWidth * MAX_DEFAULT_WIDTH_RATIO), MAX_DEFAULT_WIDTH,
+        screenWidth - SCREEN_MARGIN)
     height = math.min(height, MAX_DEFAULT_HEIGHT, screenHeight - SCREEN_MARGIN)
     return math.max(MINIMUM_WIDTH, width), math.max(MINIMUM_HEIGHT, height)
 end
@@ -3565,8 +3791,24 @@ local function notifySoundEnabled()
     return rawget(options, "NotifySound") ~= false
 end
 
+-- 為什麼聽不到提示音（設定視窗顯示一行說明）："server"＝服主在沙盒關掉、"self"＝玩家關掉提示音、
+-- "volume"＝音量 0；nil＝會響。服主優先：那一層玩家改不了，先講清楚。
+function NBPanel.muteReason()
+    if not notifySoundEnabled() then
+        return "server"
+    end
+    if Options.soundVolume() > 0 then
+        return nil
+    end
+    if Options.soundEnabled and not Options.soundEnabled() then
+        return "self"
+    end
+    -- soundVolume 已含玩家開關（NBOptions.soundVolume）：音量不是 0 卻靜音，就是開關關了
+    return Options.volumePercent() > 0 and "self" or "volume"
+end
+
 -- 只在**這一批**確實跳了 toast 時響一次，而不是每則公告一次：首次同步逾時那條路徑
--- 會一次帶出所有未讀（notifyUnread(snapshot, nil)），逐則播就是連續叭好幾聲。
+-- 會一次帶出所有未讀（notifyUnread(snapshot, nil, ...)），逐則播就是連續叭好幾聲。
 -- 音效名與音檔來源看 NOTIFY_SOUND 的註解（本檔上方），這裡不重複。
 -- 播放本身：getSoundManager():playUISound（LuaManager.java:8028-8031 暴露；實作
 -- SoundManager.java:193-227）在 uiSoundMuted、找不到音效名、或該 GameSound 沒有 clip 時
@@ -3695,26 +3937,52 @@ local function changedFileIds(snapshot, previousHashes)
     return changed
 end
 
-local function notifyUnread(snapshot, changed)
+-- 一批（一次快照）只發一張 Toast、響一聲：一則寫「新公告／公告更新：標題」，兩則以上寫
+-- 「有 N 則新公告或更新」＋「包含：第一則的標題」（伺服器沒有檔案時間，不寫「最新」）。
+-- 新舊看上一份快照有沒有這個 id（previousHashes；首次載入時是空表＝全部算新）。
+-- 面板沒開時再加一段「按 <鍵> 開啟公告欄」；快捷鍵沒綁（鍵碼 0）就不寫。
+-- changed 是 nil＝快照裡的全部未讀都算（首次同步逾時）。
+local function notifyUnread(snapshot, changed, previousHashes)
     local files = type(snapshot) == "table" and rawget(snapshot, "files") or nil
     if type(files) ~= "table" then
         return
     end
-    local notified = false
+    local count = 0
+    local firstTitle, firstIsNew = nil, true
     local index
     for index = 1, #files do
         local file = files[index]
         local fileId = rawget(file, "id")
         if (changed == nil or rawget(changed, fileId) == true) and Client.isUnread(fileId) then
-            NBToast.show(getText("IGUI_MinidoracatNB_ToastNewContent", rawget(file, "title")))
-            notified = true
+            count = count + 1
+            if count == 1 then
+                firstTitle = rawget(file, "title")
+                firstIsNew = previousHashes == nil or rawget(previousHashes, fileId) == nil
+            end
         end
     end
+    if count == 0 then
+        return
+    end
+    local parts
+    if count == 1 then
+        parts = { getText(firstIsNew and "IGUI_MinidoracatNB_ToastNewContent"
+            or "IGUI_MinidoracatNB_ToastUpdated", firstTitle) }
+    else
+        parts = { getText("IGUI_MinidoracatNB_ToastBatch", tostring(count)),
+            getText("IGUI_MinidoracatNB_ToastIncludes", firstTitle) }
+    end
+    local panel = NBPanel.instance
+    if not (panel and panel:getIsVisible()) then
+        local key = getCore():getKey(NBPanel.TOGGLE_BIND)
+        if key ~= 0 then
+            parts[#parts + 1] = getText("IGUI_MinidoracatNB_ToastOpenHint", getKeyName(key))
+        end
+    end
+    NBToast.show(parts)
     -- 一批一聲，且只有真的跳了 toast 才響（NBToast 自己還有 MAX_PENDING 的丟棄邏輯，
     -- 但那是視覺上的節流；聲音在這裡就已經收斂成一次，不受它影響）。
-    if notified then
-        playNoticeSound()
-    end
+    playNoticeSound(false)
 end
 
 -- **測試專用的閘，不是執行期入口**（比照 NBServer 暴露 processQueue／scanImages 的理由）：
@@ -3749,23 +4017,29 @@ handleContentReady = function(snapshot)
     end
     local firstContent = not session.contentReceived
     local languageSwitched = Client.consumeLanguageSwitch()
-    local changed = changedFileIds(snapshot, session.hashes)
+    local previousHashes = session.hashes
+    local changed = changedFileIds(snapshot, previousHashes)
     session.hashes = snapshotHashes(snapshot)
     session.contentReceived = true
     session.waiting = false
 
     local preferred = firstContent and firstUnreadId(snapshot) or nil
     local panel = NBPanel.ensureInstance()
-    panel:setSnapshot(snapshot, preferred)
+    -- 首次載入與換語言不算「更新」：整份快照都是新的，不能把正在看的那篇當成被改過
+    local updates = nil
+    if not firstContent and not languageSwitched then
+        updates = changed
+    end
+    panel:setSnapshot(snapshot, preferred, updates)
 
     if firstContent then
         if session.timedOut then
-            notifyUnread(snapshot, nil)
+            notifyUnread(snapshot, nil, previousHashes)
         elseif session.startedAtMs ~= 0 then
             applyInitialPopup(snapshot)
         end
     elseif not languageSwitched then
-        notifyUnread(snapshot, changed)
+        notifyUnread(snapshot, changed, previousHashes)
     end
 end
 
@@ -3780,6 +4054,7 @@ function NBPanel.onGameStart()
     local panel = NBPanel.ensureInstance()
     panel.snapshot = nil
     panel.selectedFileId = nil
+    panel.updatedFileId = nil
     panel:rebuildCategories()
     panel:rebuildTree()
     panel:refreshNav()

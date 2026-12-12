@@ -278,7 +278,6 @@ _G.ISPanelJoypad = Base:derive("ISPanelJoypad")
 
 dofile(ENGINE_FILE)
 dofile(LISTBOX_FILE)
-dofile(VANILLA_LUA .. "/client/RadioCom/ISUIRadio/ISSliderPanel.lua")
 
 local NBCore = realRequire "NoticeBoard/NBCore"
 _G.NBCore = NBCore
@@ -524,12 +523,10 @@ dofile(VANILLA_LUA .. "/client/ISUI/ISLayoutManager.lua")
 do
     -- Model visible toolbar labels, not long translation keys that inflate minimumWidth.
     local toolbarLabels = {
-        IGUI_MinidoracatNB_Reload = "Reload",
-        IGUI_MinidoracatNB_Examples = "Rebuild examples",
         IGUI_MinidoracatNB_ResetSize = "Reset size",
         IGUI_MinidoracatNB_Language = "Language",
-        IGUI_MinidoracatNB_VoiceLanguage = "Voice",
-        IGUI_MinidoracatNB_Volume = "Volume",
+        IGUI_MinidoracatNB_Settings = "Settings",
+        IGUI_MinidoracatNB_Admin = "Server admin",
         IGUI_MinidoracatNB_Sidebar = "Contents",
         IGUI_MinidoracatNB_ExpandAll = "Expand all",
         IGUI_MinidoracatNB_CollapseAll = "Collapse all",
@@ -1113,60 +1110,71 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
 --   E0 沒有 NinePatchTexture（本 harness 原生狀態）→ 全部退回 drawRect／drawRectBorder；
 --   E1 有貼圖（stub 記錄 render 落點，並模擬引擎「第一次 getSharedTexture 回 null」）；
 --   E2 貼圖壞掉（永遠 nil）／render 會拋 → 退回、不拋錯、同名不重試。
--- 面板 1382×950 是 NBPanel.defaultSize() 在 1920×1080 stub 下的結果（0.72／0.88 比例）。
+-- 面板 998×756 是 NBPanel.defaultSize() 在 1920×1080 stub 下的結果（0.52／0.70 比例）。
 -- ---------------------------------------------------------------------------
 ;(function()
     local panel = NBPanel:new()
     panel:createChildren()
 
     -- 版面回歸紅線：工具列與內容區的 rect／margins 逐像素釘死。
-    -- 期望值全是字面數字（toolbarY 19 + toolbarHeight 18+6=24 → 43；950-43-14 → 893；
-    -- 側欄 min(floor(1382*0.30)=414, 400) → 400；內文寬 1382-400 → 982；捲軸寬 13；
-    -- 側欄頂端搜尋列 = 按鈕高 22 + 上下各 4 → 30，未讀行 = 字高 18 + 上下各 2 → 22，
-    -- 文件樹從 43+30+22=95 起、高 893-52=841；內文底部讓出導覽列 24 → 869）。
-    checkEqual(panel.height, 950, "面板預設高（1080×0.88）")
+    -- 期望值全是字面數字（toolbarY 19 + toolbarHeight 18+6=24 → 43；756-43-14 → 699；
+    -- 側欄 min(floor(998*0.32)=319, 320) → 319；內文寬 998-319 → 679；捲軸寬 13；
+    -- 側欄頂端搜尋列 = 按鈕高 22 + 上下各 4 → 30，標頭 = max(字高 18 + 上下各 2, 按鈕高 22) → 22，
+    -- 文件樹從 43+30+22=95 起、高 699-52=647；內文底部讓出導覽列 24 → 675）。
+    checkEqual(panel.width, 998, "面板預設寬（1920×0.52）")
+    checkEqual(panel.height, 756, "面板預設高（1080×0.70）")
     checkEqual(panel.toolbarY, 19, "工具列 y = titleBarHeight")
     checkEqual(panel.toolbarHeight, 24, "工具列高 = 字高 + 6")
     checkEqual(panel.contentY, 43, "內容區 y = toolbarY + toolbarHeight")
-    checkEqual(panel:contentHeight(), 893, "內容區高 = height - contentY - resizeWidgetHeight")
+    checkEqual(panel:contentHeight(), 699, "內容區高 = height - contentY - resizeWidgetHeight")
 
     local savedScreenWidth, savedScreenHeight = SCREEN_WIDTH, SCREEN_HEIGHT
     SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
     local sizedWidth, sizedHeight = NBPanel.defaultSize()
-    check(sizedWidth == 576 and sizedHeight == 520,
-        "800×600：寬走 72%、高由螢幕邊界 600-80 夾到 520")
+    check(sizedWidth == 576 and sizedHeight == 420,
+        "800×600：一欄文字的下限 870 被螢幕寬 72% 夾到 576、高走 70%：" .. sizedWidth .. "x" .. sizedHeight)
+    SCREEN_WIDTH, SCREEN_HEIGHT = 1280, 720
+    sizedWidth, sizedHeight = NBPanel.defaultSize()
+    -- 高 720 x 0.70 在浮點是 503.99...，floor 成 503（2560×1440 的 1007 同理）
+    check(sizedWidth == 870 and sizedHeight == 503,
+        "1280×720：寬吃「側欄 320 + 文字欄 504 + 邊界 46」的下限（比例只有 665）："
+            .. sizedWidth .. "x" .. sizedHeight)
     SCREEN_WIDTH, SCREEN_HEIGHT = 2560, 1440
     sizedWidth, sizedHeight = NBPanel.defaultSize()
-    check(sizedWidth == 1440 and sizedHeight == 1080,
-        "2560×1440：預設尺寸吃 1440×1080 上限")
+    check(sizedWidth == 1331 and sizedHeight == 1007,
+        "2560×1440：照比例 52%／70%：" .. sizedWidth .. "x" .. sizedHeight)
     SCREEN_WIDTH, SCREEN_HEIGHT = 300, 250
     sizedWidth, sizedHeight = NBPanel.defaultSize()
     check(sizedWidth == 420 and sizedHeight == 260,
         "極小畫面：仍由 420×260 最小值保底")
     SCREEN_WIDTH, SCREEN_HEIGHT = savedScreenWidth, savedScreenHeight
-    checkEqual(panel:sidebarWidth(), 400, "側欄寬吃上限 400（floor(1382*0.30)=414 被夾）")
+    checkEqual(panel:sidebarWidth(), 319, "側欄寬 floor(998*0.32)=319（上限 320 未碰到）")
     checkEqual(panel.docTree.x, 0, "文件樹貼齊內容區左緣")
-    checkEqual(panel.docTree.y, 95, "文件樹 y = contentY + 搜尋列高 30 + 未讀行 22")
-    checkEqual(panel.docTree.width, 400, "文件樹寬 = 側欄寬")
-    checkEqual(panel.docTree.height, 841, "文件樹高 = 內容區高 - 搜尋列高 - 未讀行")
+    checkEqual(panel.docTree.y, 95, "文件樹 y = contentY + 搜尋列高 30 + 標頭 22")
+    checkEqual(panel.docTree.width, 319, "文件樹寬 = 側欄寬")
+    checkEqual(panel.docTree.height, 647, "文件樹高 = 內容區高 - 搜尋列高 - 標頭")
+    -- 側欄標頭：右邊兩顆圖示鈕（此段圖示資產還沒註冊，退成 ASCII "+"／"-"，1 字 + 16 = 24 寬）
+    checkEqual(panel.collapseAllButton.x, 319 - 4 - 24, "全部收合貼側欄右緣（留白 4）")
+    checkEqual(panel.expandAllButton.x, 319 - 4 - 24 - 4 - 24, "全部展開在全部收合左邊（間距 4）")
+    checkEqual(panel.collapseAllButton.y, 73, "標頭鈕 y = 文件樹 y - 標頭高 22")
     -- 搜尋框：左側是文字標籤 "Search"（此段圖示資產還沒註冊，6 字 x 8px = 48），
-    -- x = 4 + 48 + 4 = 56；寬 = 側欄 400 - 56 - 右邊留白 4 = 340；高同工具列按鈕 22
+    -- x = 4 + 48 + 4 = 56；寬 = 側欄 319 - 56 - 右邊留白 4 = 259；高同工具列按鈕 22
     checkEqual(panel.searchEntry.x, 56, "搜尋框接在左側標籤之後")
     checkEqual(panel.searchEntry.y, 47, "搜尋框 y = contentY + 4")
-    checkEqual(panel.searchEntry.width, 340, "搜尋框吃滿側欄剩下的寬")
+    checkEqual(panel.searchEntry.width, 259, "搜尋框吃滿側欄剩下的寬")
     checkEqual(panel.searchEntry.height, 22, "搜尋框與工具列按鈕同高")
     checkEqual(panel.docTree.itemheight, 24, "文件樹列高 = 字高 18 + padY 3 x 2")
     checkEqual(panel.sidebarButton.x, 6, "側欄開關獨立貼齊工具列左側")
-    checkEqual(panel.richText.x, 400, "richText 從側欄右緣起算")
-    checkEqual(panel.richText.y, 43, "richText y 不得改變")
-    checkEqual(panel.richText.width, 982, "richText 寬 = 面板寬 - 側欄寬")
-    checkEqual(panel.richText.height, 869, "richText 高 = 內容區高 893 - 導覽列 24")
+    checkEqual(panel.richText.x, 319, "richText 從側欄右緣起算")
+    checkEqual(panel.richText.y, 43, "沒有選取公告時內文頂部帶狀區收起，richText y = contentY")
+    checkEqual(panel.richText.width, 679, "richText 寬 = 面板寬 - 側欄寬")
+    checkEqual(panel.richText.height, 675, "richText 高 = 內容區高 699 - 導覽列 24")
     checkEqual(panel.richText.marginLeft, 23, "richText marginLeft（10 + 捲軸 13）")
     checkEqual(panel.richText.marginTop, 10, "richText marginTop 不得改變")
     -- 文字欄寬度上限：標準 Lua 的 string.char 不收 0x4E00，量不到全形字，走字高的退路
     -- 18 x 28 = 504（拉丁語系的字型也走這條）、靠左：超出的寬度全進右邊界。引擎的折行、置中與
     -- 圖片夾限都算在 [marginLeft, width-marginRight] 之間（ISRichTextPanel.lua:653）。
-    checkEqual(panel.richText.marginRight, 455, "寬面板：marginRight = 982 - 23 - 504")
+    checkEqual(panel.richText.marginRight, 152, "寬面板：marginRight = 679 - 23 - 504")
     checkEqual(panel.richText.width - panel.richText.marginLeft - panel.richText.marginRight, 504,
         "寬面板：文字欄寬就是上限 504")
     checkEqual(panel.richText.marginBottom, 0, "richText marginBottom 不得改變")
@@ -1176,8 +1184,8 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
         narrow:createChildren()
         narrow:setWidth(700)
         narrow:updateLayout()
-        checkEqual(narrow:sidebarWidth(), 210, "700 寬：側欄 floor(700*0.30)")
-        checkEqual(narrow.richText.marginRight, 23, "窄面板：內文 490 不到上限，右邊界回到 23")
+        checkEqual(narrow:sidebarWidth(), 224, "700 寬：側欄 floor(700*0.32)")
+        checkEqual(narrow.richText.marginRight, 23, "窄面板：內文 476 不到上限，右邊界回到 23")
         checkEqual(narrow.richText.marginLeft, narrow.richText.marginRight,
             "窄面板：左右邊界對稱，置中的標題不偏")
     end
@@ -1275,29 +1283,29 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     -- E0：沒有 NinePatchTexture 全域 → 全部走退回，且落點與換皮前的 drawRect 版完全一致
     checkEqual(_G.NinePatchTexture, nil, "harness 原生狀態不該有 NinePatchTexture")
     drawFrame()
-    local bgRect = findRect(rects, 0, 0, 1382, 950)
-    check(bgRect ~= nil and nearly(bgRect.a, 0.8) and bgRect.r == 0,
-        "E0 面板底必須退回 drawRect(0,0,w,h) BG_PANEL：" .. describe(bgRect))
-    local titleRect = findRect(rects, 0, 0, 1382, 19)
+    local bgRect = findRect(rects, 0, 0, 998, 756)
+    check(bgRect ~= nil and nearly(bgRect.a, 1) and bgRect.r == 0,
+        "E0 面板底必須退回 drawRect(0,0,w,h) BG_WINDOW（不透明）：" .. describe(bgRect))
+    local titleRect = findRect(rects, 0, 0, 998, 19)
     check(titleRect ~= nil and nearly(titleRect.a, 0.10) and titleRect.r == 1,
         "E0 標題列疊色必須退回 drawRect(0,0,w,th) TITLEBAR_FILL：" .. describe(titleRect))
-    check(findRect(rects, 0, 18, 1382, 1) ~= nil, "標題列下緣 1px 分隔線 (0, th-1, w, 1)")
-    check(findRect(rects, 0, 19, 1382, 24) ~= nil, "工具列底 (0, toolbarY, w, toolbarHeight)")
-    check(findRect(rects, 0, 42, 1382, 1) ~= nil,
+    check(findRect(rects, 0, 18, 998, 1) ~= nil, "標題列下緣 1px 分隔線 (0, th-1, w, 1)")
+    check(findRect(rects, 0, 19, 998, 24) ~= nil, "工具列底 (0, toolbarY, w, toolbarHeight)")
+    check(findRect(rects, 0, 42, 998, 1) ~= nil,
         "工具列下緣分隔線 (0, toolbarY+toolbarHeight-1, w, 1) 橫貫整個面板寬")
-    check(findRect(rects, 399, 43, 1, 893) ~= nil,
+    check(findRect(rects, 318, 43, 1, 699) ~= nil,
         "側欄與內文之間的 1px 分隔線 (sidebarWidth-1, contentY, 1, contentHeight)")
-    -- 閱讀區底部的導覽列：內文區的寬、貼在 resize 列上方（y = 43 + 893 - 24 = 912），上緣 1px 線
-    check(findRect(rects, 400, 912, 982, 24) ~= nil, "導覽列底 (sidebarWidth, 912, 內文寬, 24)")
-    check(findRect(rects, 400, 912, 982, 1) ~= nil, "導覽列上緣 1px 分隔線")
+    -- 閱讀區底部的導覽列：內文區的寬、貼在 resize 列上方（y = 43 + 699 - 24 = 718），上緣 1px 線
+    check(findRect(rects, 319, 718, 679, 24) ~= nil, "導覽列底 (sidebarWidth, 718, 內文寬, 24)")
+    check(findRect(rects, 319, 718, 679, 1) ~= nil, "導覽列上緣 1px 分隔線")
     -- 舊的橫向頁籤（每個頁籤一塊填色＋3 邊框＋底線＋未讀點）已整批移除
     checkEqual(findRect(rects, 0, 41, 100, 2), nil, "不得再有選中頁籤的 2px 底線")
     checkEqual(findRect(borders, 0, 19, 100, 24), nil, "不得再有頁籤外框")
-    check(findRect(rects, 0, 936, 1382, 1) ~= nil, "resize 列上緣 1px 分隔線 (0, height-rh, w, 1)")
-    check(#scaled == 1 and scaled[1].x == 1369 and scaled[1].y == 937
+    check(findRect(rects, 0, 742, 998, 1) ~= nil, "resize 列上緣 1px 分隔線 (0, height-rh, w, 1)")
+    check(#scaled == 1 and scaled[1].x == 985 and scaled[1].y == 743
         and scaled[1].w == 10 and scaled[1].h == 10,
         "resize 把手圖示：原位 (w-rh+1, height-rh+1)、邊長 rh-4（留在分隔線下方、直角在弧線內）")
-    local frameBorder = findRect(borders, 0, 0, 1382, 950)
+    local frameBorder = findRect(borders, 0, 0, 998, 756)
     check(frameBorder ~= nil and nearly(frameBorder.a, 1) and nearly(frameBorder.r, 0.4),
         "E0 面板外框退回 drawRectBorder(0,0,w,H) BORDER：" .. describe(frameBorder))
     checkEqual(#patches, 0, "E0 不可能有 9-slice 落點")
@@ -1345,21 +1353,21 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
         end
         return nil
     end
-    local bgPatch = findPatch("mui_round_fill.png", 100, 50, 1382, 950)
-    check(bgPatch ~= nil and nearly(bgPatch.a, 0.8) and bgPatch.r == 0,
-        "E1 面板底 mui_round_fill 落在絕對座標 (100,50,1382,950) 染 BG_PANEL")
-    local titlePatch = findPatch("mui_roundtop_fill.png", 100, 50, 1382, 19)
+    local bgPatch = findPatch("mui_round_fill.png", 100, 50, 998, 756)
+    check(bgPatch ~= nil and nearly(bgPatch.a, 1) and bgPatch.r == 0,
+        "E1 面板底 mui_round_fill 落在絕對座標 (100,50,998,756) 染 BG_WINDOW")
+    local titlePatch = findPatch("mui_roundtop_fill.png", 100, 50, 998, 19)
     check(titlePatch ~= nil and nearly(titlePatch.a, 0.10) and titlePatch.r == 1,
-        "E1 標題列 mui_roundtop_fill (100,50,1382,19) 染 TITLEBAR_FILL")
-    local framePatch = findPatch("mui_round_border.png", 100, 50, 1382, 950)
+        "E1 標題列 mui_roundtop_fill (100,50,998,19) 染 TITLEBAR_FILL")
+    local framePatch = findPatch("mui_round_border.png", 100, 50, 998, 756)
     check(framePatch ~= nil and nearly(framePatch.a, 1) and nearly(framePatch.r, 0.4),
-        "E1 面板外框 mui_round_border (100,50,1382,950) 染 BORDER")
+        "E1 面板外框 mui_round_border (100,50,998,756) 染 BORDER")
     checkEqual(#patches, 3, "E1 一幀恰好 3 次 9-slice：底、標題、外框（頁籤那 3 次已移除）")
-    check(findRect(rects, 0, 0, 1382, 950) == nil and findRect(rects, 0, 0, 1382, 19) == nil
-        and findRect(borders, 0, 0, 1382, 950) == nil,
+    check(findRect(rects, 0, 0, 998, 756) == nil and findRect(rects, 0, 0, 998, 19) == nil
+        and findRect(borders, 0, 0, 998, 756) == nil,
         "E1 走了 9-slice 就不得再畫直角底／標題／外框（會疊成雙倍 alpha）")
-    check(findRect(rects, 0, 42, 1382, 1) ~= nil and findRect(rects, 399, 43, 1, 893) ~= nil
-        and findRect(rects, 0, 936, 1382, 1) ~= nil,
+    check(findRect(rects, 0, 42, 998, 1) ~= nil and findRect(rects, 318, 43, 1, 699) ~= nil
+        and findRect(rects, 0, 742, 998, 1) ~= nil,
         "E1 工具列分隔線／側欄分隔線／resize 分隔線仍是 drawRect")
     checkEqual(#scaled, 1, "E1 drawTextureScaled 只剩 resize 把手（未讀點移到 NBDocTree）")
     -- 首呼叫回 null 的引擎行為：每張貼圖恰好呼叫兩次；第二幀不再呼叫（已快取）
@@ -1379,8 +1387,8 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     panel.contentState = "error"
     clearDraws()
     drawFrame()
-    check(findPatch("mui_round_fill.png", 100, 50, 1382, 19) ~= nil,
-        "收合：面板底 mui_round_fill 只畫標題列高 (100,50,1382,19)")
+    check(findPatch("mui_round_fill.png", 100, 50, 998, 19) ~= nil,
+        "收合：面板底 mui_round_fill 只畫標題列高 (100,50,998,19)")
     local collapsedTitleCount = 0
     local collapsedIndex
     for collapsedIndex = 1, #patches do
@@ -1396,7 +1404,7 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
             .. entry.path .. " y=" .. tostring(entry.y) .. " h=" .. tostring(entry.h))
     end
     checkEqual(collapsedTitleCount, 1, "收合：標題疊色 TITLEBAR_FILL 改走四角圓 mui_round_fill 一次")
-    check(findPatch("mui_round_border.png", 100, 50, 1382, 19) ~= nil, "收合：外框 mui_round_border (100,50,1382,19)")
+    check(findPatch("mui_round_border.png", 100, 50, 998, 19) ~= nil, "收合：外框 mui_round_border (100,50,998,19)")
     checkEqual(#patches, 3, "收合：一幀恰好 3 次 9-slice（底、標題疊色、外框），頁籤／錯誤區塊不畫")
     checkEqual(#rects, 0, "收合：不畫分隔線／工具列底／側欄線／resize 線（drawRect 0 次）")
     checkEqual(#borders, 0, "收合：不畫任何 drawRectBorder")
@@ -1412,7 +1420,7 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     clearDraws()
     drawFrame()
     checkEqual(#patches, 0, "E2a 貼圖 nil 時不得有 9-slice 落點")
-    check(findRect(rects, 0, 0, 1382, 950) ~= nil and findRect(borders, 0, 0, 1382, 950) ~= nil,
+    check(findRect(rects, 0, 0, 998, 756) ~= nil and findRect(borders, 0, 0, 998, 756) ~= nil,
         "E2a 貼圖 nil 時面板底／外框退回 drawRect／drawRectBorder")
     local badTotal = 0
     local badPath
@@ -1437,7 +1445,7 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     local okFrame = pcall(drawFrame)
     check(okFrame, "E2b render 拋錯不得外洩到 prerender/render")
     checkEqual(broken.renderAttempts, 3, "E2b 3 張貼圖各只嘗試 render 一次就標為壞")
-    check(findRect(rects, 0, 0, 1382, 950) ~= nil and findRect(borders, 0, 0, 1382, 950) ~= nil,
+    check(findRect(rects, 0, 0, 998, 756) ~= nil and findRect(borders, 0, 0, 998, 756) ~= nil,
         "E2b render 拋錯的同一幀就退回 drawRect／drawRectBorder")
     clearDraws()
     drawFrame()
@@ -1685,8 +1693,11 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
             "已登記 Dock 時套用選項：請 Dock 立即重算，不另建浮鈕")
         shown = true
         check(spec.isAvailable() == true, "選項開回來：Dock 入口恢復")
-        checkEqual(spec.getBadge(), -1, "有未讀：Dock 紅點")
-        checkEqual(spec.getStatus(), "[IGUI_MinidoracatNB_DockUnread]", "有未讀：Dock 提示列出未讀")
+        local unreadNow = #NBClient.getUnreadIds()
+        check(unreadNow > 0, "前提：這段 harness 有未讀")
+        checkEqual(spec.getBadge(), unreadNow, "有未讀：Dock 徽章是未讀數")
+        checkEqual(spec.getStatus(), "[IGUI_MinidoracatNB_UnreadCount]",
+            "有未讀：Dock 提示寫未讀幾則")
 
         NBClient.getUnreadIds = function() return {} end
         local before = refreshes
@@ -1694,8 +1705,9 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
         check(spec.getBadge() == 0 and spec.getStatus() == nil and refreshes > before,
             "未讀清空：Dock 徽章與狀態消失，且要求 Dock 重算")
         before = refreshes
-        NBFloatButton.setUnread(true)
-        check(spec.getBadge() == -1 and refreshes == before + 1, "setUnread：Dock 紅點並要求重算")
+        NBFloatButton.setUnread(3)
+        check(spec.getBadge() == 3 and spec.getStatus() == "[IGUI_MinidoracatNB_UnreadCount]"
+            and refreshes == before + 1, "setUnread(3)：Dock 徽章 3 並要求重算")
 
         NBPanel.instance = nil
         check(spec.isActive() == false, "面板未建立：不亮開啟中")
@@ -1871,16 +1883,44 @@ end)()
     _G.NBClient.isUnread = function(fileId) return unreadSet[fileId] == true end
 
     unreadSet["a.md"], unreadSet["b.md"], unreadSet["c.md"] = true, true, true
+    local savedInstance = NBPanel.instance
+    NBPanel.instance = nil
     NBPanel.notifyUnread(snapshot, nil)
-    checkEqual(#toasts, 3, "三則未讀公告要各跳一則 toast")
+    checkEqual(#toasts, 1, "一批三則未讀只跳一張 toast")
+    check(type(toasts[1]) == "table" and toasts[1][1] == "[IGUI_MinidoracatNB_ToastBatch]"
+        and toasts[1][2] == "[IGUI_MinidoracatNB_ToastIncludes]",
+        "多則：寫則數＋包含第一則的標題（不寫最新）")
+    checkEqual(toasts[1][3], "[IGUI_MinidoracatNB_ToastOpenHint]", "面板沒開：附上開啟快捷鍵")
     checkEqual(#sounds, 1, "同一批通知只播一次提示音（不是每則一次）")
     checkEqual(sounds[1], "MinidoracatNBNotify",
         "提示音必須是 MOD 自帶的音檔名（media/sound/<name>.wav，見 NBPanel 的 NOTIFY_SOUND）")
 
     sounds, toasts = {}, {}
-    NBPanel.notifyUnread(snapshot, { ["b.md"] = true })
+    NBPanel.notifyUnread(snapshot, { ["b.md"] = true }, { ["a.md"] = "1111", ["c.md"] = "3333" })
     checkEqual(#toasts, 1, "只有內容變更的那一則跳 toast")
     checkEqual(#sounds, 1, "變更一則也只有一聲")
+    checkEqual(toasts[1][1], "[IGUI_MinidoracatNB_ToastNewContent]", "上一份快照沒有這個 id：新公告")
+
+    sounds, toasts = {}, {}
+    NBPanel.notifyUnread(snapshot, { ["b.md"] = true }, { ["b.md"] = "0000" })
+    checkEqual(toasts[1][1], "[IGUI_MinidoracatNB_ToastUpdated]", "上一份快照已有這個 id：公告更新")
+
+    sounds, toasts = {}, {}
+    NBPanel.instance = { getIsVisible = function() return true end }
+    NBPanel.notifyUnread(snapshot, { ["b.md"] = true }, { ["b.md"] = "0000" })
+    checkEqual(#toasts[1], 1, "面板開著：不附開啟快捷鍵")
+    NBPanel.instance = nil
+    local savedCore = _G.getCore
+    _G.getCore = function()
+        local core = savedCore()
+        core.getKey = function() return 0 end
+        return core
+    end
+    sounds, toasts = {}, {}
+    NBPanel.notifyUnread(snapshot, { ["b.md"] = true }, { ["b.md"] = "0000" })
+    checkEqual(#toasts[1], 1, "快捷鍵沒綁（鍵碼 0）：不寫開啟提示")
+    _G.getCore = savedCore
+    NBPanel.instance = savedInstance
 
     sounds, toasts = {}, {}
     unreadSet["a.md"], unreadSet["b.md"], unreadSet["c.md"] = nil, nil, nil
@@ -1924,13 +1964,20 @@ end)()
     SOUND_VOLUME.value = 1
 
     -- Select through the actual toolbar menu, then observe the next notification.
+    -- 設定視窗（NBSettings）沒載入：「設定」鈕退回語音選單（另附重設大小）。
     local panel = NBPanel:new()
     panel:createChildren()
-    panel.voiceButton.onclick(panel, panel.voiceButton)
+    checkEqual(_G.NBSettings, nil, "前提：這段 harness 沒有設定視窗")
+    panel.settingsButton.onclick(panel, panel.settingsButton)
     local menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
-    -- 主選單：5 個語言＋1 個「聲音」入口；聲音在子選單。一串選項只會有一個勾。
+    -- 主選單：5 個語言＋1 個「聲音」入口＋重設大小；聲音在子選單。一串選項只會有一個勾。
     local expectedParams = { "chime", "auto", "CH", "EN", "JP" }
-    checkEqual(#menu.options, #expectedParams + 1, "voice menu lists five languages then the voice entry")
+    checkEqual(#menu.options, #expectedParams + 2,
+        "voice menu lists five languages, the voice entry, then reset size")
+    local resetOption = menu.options[#expectedParams + 2]
+    check(resetOption.title == "Reset size"
+        and resetOption.callback == NBPanel.resetToDefaultSize and resetOption.target == panel,
+        "settings fallback keeps reset size reachable after it left the toolbar")
     for index, code in ipairs(expectedParams) do
         checkEqual(menu.options[index].param, code, "voice languages keep their order")
         checkEqual(menu.options[index].callback, NBPanel.onVoiceLanguageSelected,
@@ -1983,7 +2030,7 @@ end)()
         NBPanel.notifyUnread(snapshot, nil)
         checkEqual(sounds[1], expectedSounds[option.param],
             "selected voice controls notification playback")
-        panel.voiceButton.onclick(panel, panel.voiceButton)
+        panel.settingsButton.onclick(panel, panel.settingsButton)
         local langs, actors = checkedParams()
         check(#langs == 1 and langs[1] == option.param, "reopened menu marks only the selected language")
         check(#actors == 1 and actors[1] == "stacy", "reopened menu marks only the current actor")
@@ -2016,7 +2063,7 @@ end)()
     -- 選聲音：存檔、原提示音自動切到「自動」、確認 toast、立刻試聽新聲音。
     gameLanguage = "CN"
     VOICE_PREFERENCE.value, VOICE_ACTOR.value, VOICE_ACTOR.saves = "chime", "stacy", 0
-    panel.voiceButton.onclick(panel, panel.voiceButton)
+    panel.settingsButton.onclick(panel, panel.settingsButton)
     local yui = CONTEXT_MENUS.list[#CONTEXT_MENUS.list].options[6].subMenu.options[2]
     sounds, toasts = {}, {}
     yui.callback(yui.target, yui.param)
@@ -2025,7 +2072,7 @@ end)()
     checkEqual(VOICE_PREFERENCE.value, "auto", "picking an actor while on chime switches to auto")
     checkEqual(toasts[#toasts], "[IGUI_MinidoracatNB_VoiceActorSelected]", "actor pick confirms")
     checkEqual(sounds[1], "MinidoracatNBVoiceCHYui", "actor pick previews the new voice")
-    panel.voiceButton.onclick(panel, panel.voiceButton)
+    panel.settingsButton.onclick(panel, panel.settingsButton)
     local langs, actors = checkedParams()
     check(#langs == 1 and langs[1] == "auto", "reopened menu shows the auto switch")
     check(#actors == 1 and actors[1] == "yui", "reopened menu marks the picked actor")
@@ -2123,7 +2170,7 @@ end)()
     VOICE_PREFERENCE.value = "auto"
     local panel = NBPanel:new()
     panel:createChildren()
-    panel.voiceButton.onclick(panel, panel.voiceButton)
+    panel.settingsButton.onclick(panel, panel.settingsButton)
     local menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
     checkEqual(menu.options[2].param, "auto", "auto stays the second voice choice")
     checkEqual(menu.options[2].title, "[IGUI_MinidoracatNB_Voice_auto_server]",
@@ -2134,7 +2181,7 @@ end)()
     NBPanel.notifyUnread(snapshot, nil)
     checkEqual(table.concat(sounds, ","), "MinidoracatNBVoiceENStacy",
         "without a server voice pack, auto keeps the built-in voice")
-    panel.voiceButton.onclick(panel, panel.voiceButton)
+    panel.settingsButton.onclick(panel, panel.settingsButton)
     menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
     checkEqual(menu.options[2].title, "[IGUI_MinidoracatNB_Voice_auto]",
         "auto keeps its usual label without a server voice pack")
@@ -2483,17 +2530,45 @@ end)()
     checkEqual(panel.docTree.items[3].item.unread, false, "最後一個未讀清掉後分類紅點也跟著滅")
     UNREAD_IDS = {}
 
-    -- 側欄幾何：min(floor(width*0.30), 400)；<640 強制收合，所以最窄是 192
+    -- 同篇更新（2026-12-12 實機重現 update-read-sp）：開著看的這篇被改了
+    panel = newSidebarPanel()
+    panel:setSnapshot(snapshot, "rule2")
+    local scrollY = -500
+    panel.richText.getYScroll = function() return scrollY end
+    panel.richText.setYScroll = function(_, value) scrollY = value end
+    READ_MARKS = {}
+    panel:setSnapshot(snapshot, nil, { rule2 = true })
+    checkEqual(#READ_MARKS, 0, "正在看的這篇被更新：不替玩家標已讀")
+    check(panel.updatedFileId == "rule2" and panel:isShowingUpdate(), "正在看的這篇被更新：亮更新列")
+    checkEqual(scrollY, -500, "正在看的這篇被更新：捲動位置不動")
+    checkEqual(panel:bodyTopHeight(), panel:breadcrumbHeight() + panel.updateRowHeight,
+        "帶狀區在麵包屑下多一列更新列")
+    panel:setSnapshot(snapshot, nil, { rule1 = true })
+    check(#READ_MARKS == 0 and panel:isShowingUpdate(), "別篇更新：這篇的提示還在，不被順手標已讀")
+    panel:onReadFromTop()
+    checkEqual(READ_MARKS[#READ_MARKS], "rule2", "從頭閱讀：標成已讀")
+    checkEqual(scrollY, 0, "從頭閱讀：捲回開頭")
+    check(panel.updatedFileId == nil and not panel:isShowingUpdate(), "從頭閱讀：更新列消失")
+    checkEqual(panel:bodyTopHeight(), panel:breadcrumbHeight(), "從頭閱讀：帶狀區只剩麵包屑")
+    panel.getIsVisible = function() return false end
+    scrollY = -500
+    READ_MARKS = {}
+    panel:setSnapshot(snapshot, nil, { rule2 = true })
+    checkEqual(#READ_MARKS, 0, "面板關著時被更新：不標已讀（打開才算讀過）")
+    checkEqual(scrollY, 0, "面板關著時被更新：內文回到開頭")
+    READ_MARKS = {}
+
+    -- 側欄幾何：min(floor(width*0.32), 320)；<640 強制收合，所以最窄是 204
     panel = newSidebarPanel()
     panel.width = 500
     checkEqual(panel:sidebarWidth(), 0, "寬度 <640 強制收合，側欄寬 0")
     check(panel:isSidebarForcedCollapsed(), "500px 屬於強制收合區間")
     panel.width = 640
-    checkEqual(panel:sidebarWidth(), 192, "640px 剛好不強制收合：floor(640*0.30)=192")
+    checkEqual(panel:sidebarWidth(), 204, "640px 剛好不強制收合：floor(640*0.32)=204")
     panel.width = 900
-    checkEqual(panel:sidebarWidth(), 270, "900px：floor(900*0.30)=270 還沒到上限")
+    checkEqual(panel:sidebarWidth(), 288, "900px：floor(900*0.32)=288 還沒到上限")
     panel.width = 2000
-    checkEqual(panel:sidebarWidth(), 400, "2000px：floor(2000*0.30)=600 被上限 400 夾住")
+    checkEqual(panel:sidebarWidth(), 320, "2000px：floor(2000*0.32)=640 被上限 320 夾住")
 
     -- 強制收合時 richText 吃滿全寬，工具列按鈕照樣在
     panel.width = 500
@@ -2501,9 +2576,25 @@ end)()
     checkEqual(panel.richText.x, 0, "強制收合：內文從最左緣起算")
     checkEqual(panel.richText.width, 500, "強制收合：內文吃滿面板全寬")
     checkEqual(panel.docTree.width, 0, "強制收合：文件樹寬 0")
-    check(panel.langButton ~= nil and panel.resetButton ~= nil
+    check(panel.langButton ~= nil and panel.settingsButton ~= nil
         and panel.sidebarButton ~= nil,
-        "收合狀態仍保留工具列按鈕（語言／重設大小／側欄開關）")
+        "收合狀態仍保留工具列按鈕（語言／設定／側欄開關）")
+    do
+        -- harness 的 setVisible 是空殼：攔下兩顆標頭鈕收到的值
+        local shown = {}
+        panel.expandAllButton.setVisible = function(_, visible) shown.expand = visible end
+        panel.collapseAllButton.setVisible = function(_, visible) shown.collapse = visible end
+        panel.width = 499
+        panel:updateLayout()
+        check(shown.expand == false and shown.collapse == false,
+            "側欄收起時標頭的展開／收合鈕跟著藏起來")
+        panel.width = 900
+        panel:updateLayout()
+        check(shown.expand == true and shown.collapse == true, "側欄回來時標頭鈕跟著出現")
+        panel.expandAllButton.setVisible, panel.collapseAllButton.setVisible = nil, nil
+        panel.width = 500
+        panel:updateLayout()
+    end
 
     -- 內容寬度改變必須重跑 renderSelected，讓圖片尺寸與連結區依新寬度重建；
     -- 只設 textDirty 只會 paginate 舊的 <IMAGE:path,w,h>。
@@ -2536,20 +2627,20 @@ end)()
         "強制收合期間切換照樣記下偏好（玩家的意思是「我要目錄」）")
     checkEqual(panel:sidebarWidth(), 0, "但視窗還是太窄，實際仍收合")
     panel.width = 1382
-    checkEqual(panel:sidebarWidth(), 400, "拉寬之後偏好生效，側欄自己回來")
+    checkEqual(panel:sidebarWidth(), 320, "拉寬之後偏好生效，側欄自己回來")
 
     -- 沒有偏好時一律展開：目錄是這個面板的主要導覽，不再依公告數／有無分類猜。
     -- 舊版的門檻（>4 份或有 server 分類）刻意連同常數一起刪掉，這幾條就是它的墓碑。
     SIDEBAR_PREFERENCE.value = nil
     panel = newSidebarPanel()
     panel:setSnapshot(legacy, nil)
-    checkEqual(panel:sidebarWidth(), 400, "無偏好 + 無分類 + 只有 2 份公告 -> 仍然預設展開")
+    checkEqual(panel:sidebarWidth(), 319, "無偏好 + 無分類 + 只有 2 份公告 -> 仍然預設展開")
     panel = newSidebarPanel()
     panel:setSnapshot(snapshot, nil)
-    checkEqual(panel:sidebarWidth(), 400, "無偏好但伺服器有分類 -> 預設展開")
+    checkEqual(panel:sidebarWidth(), 319, "無偏好但伺服器有分類 -> 預設展開")
     panel = newSidebarPanel()
     panel:setSnapshot({ sid = "s", files = { file("only", "Only") } }, nil)
-    checkEqual(panel:sidebarWidth(), 400, "無偏好、只有 1 份公告 -> 一樣展開（不再有數量門檻）")
+    checkEqual(panel:sidebarWidth(), 319, "無偏好、只有 1 份公告 -> 一樣展開（不再有數量門檻）")
     SIDEBAR_PREFERENCE.value = true
     panel = newSidebarPanel()
     panel:setSnapshot(snapshot, nil)
@@ -2557,7 +2648,7 @@ end)()
     SIDEBAR_PREFERENCE.value = false
     panel = newSidebarPanel()
     panel:setSnapshot(legacy, nil)
-    checkEqual(panel:sidebarWidth(), 400, "偏好展開時照偏好走")
+    checkEqual(panel:sidebarWidth(), 319, "偏好展開時照偏好走")
     SIDEBAR_PREFERENCE.value = nil
 
     -- 列的繪製：選中公告的 2px 琥珀線在左緣、未讀紅點在右緣、分類有展開記號。
@@ -2610,7 +2701,7 @@ end)()
     checkEqual(rowTexts[1].x, 6, "分類記號畫在最左的記號欄")
     checkEqual(rowTexts[2].x, 18, "分類文字接在記號右側")
     checkEqual(#rowScaled, 2, "未讀點 = 光暈 + 主點兩次 drawTextureScaled")
-    check(rowScaled[2].x == 400 - 14 and rowScaled[2].y == 8
+    check(rowScaled[2].x == 319 - 14 and rowScaled[2].y == 8
         and rowScaled[2].w == 8 and rowScaled[2].h == 8,
         "未讀紅點畫在列的右緣（width-14）並垂直置中")
 
@@ -2863,6 +2954,29 @@ end)()
     checkEqual(backPanel.searchHitIndex, #backPanel.searchHits, "往前換公告停在最後一筆")
     checkEqual(backPanel.searchHitIndex, 2, "前提：最後一份有兩筆命中")
 
+    -- 內文搜尋列的上一筆／下一筆鈕走 Enter／Shift+Enter 同一條路；清除搜尋鈕同 Esc。
+    local function press(button) button.onclick(button.target, button) end
+    -- 本 harness 的 Base:setVisible 是 no-op：這三顆換成記值的版本，再強制重排一次
+    local stripButtons = { backPanel.searchPrevHitButton, backPanel.searchNextHitButton, backPanel.searchClearButton }
+    for _, button in ipairs(stripButtons) do
+        button.setVisible = function(self, value) self.visible = value end
+        button.getIsVisible = function(self) return self.visible end
+    end
+    backPanel.layoutWidth = nil
+    backPanel:updateLayout()
+    check(backPanel.searchPrevHitButton:getIsVisible() and backPanel.searchNextHitButton:getIsVisible()
+        and backPanel.searchClearButton:getIsVisible(), "搜尋中：內文搜尋列的三顆鈕出現")
+    press(backPanel.searchNextHitButton)
+    check(backPanel.selectedFileId == "first" and backPanel.searchHitIndex == 1,
+        "下一筆鈕：最後一份的最後一筆之後繞回第一份")
+    press(backPanel.searchPrevHitButton)
+    check(backPanel.selectedFileId == "last" and backPanel.searchHitIndex == 2,
+        "上一筆鈕：第一份的第一筆往前繞回最後一份的最後一筆")
+    press(backPanel.searchClearButton)
+    checkEqual(backPanel:isSearching(), false, "清除搜尋鈕：回到一般目錄")
+    check(not backPanel.searchPrevHitButton:getIsVisible() and not backPanel.searchClearButton:getIsVisible(),
+        "清掉搜尋：搜尋列的按鈕跟著藏起來")
+
     -- Esc：清空搜尋、離開輸入框；其他交給 onOtherKey 的鍵（Tab）不動搜尋。
     navPanel.searchEntry:focus()
     navPanel:onSearchOtherKey(15)
@@ -3044,7 +3158,7 @@ end)()
         "只有布林 true 算展開：非布林的真值一律正規化成 false（全檔的 == true 紀律）")
     click(panel.expandAllButton)
 
-    -- 玩家自己把側欄收起來：全部展開必須一併把目錄打開，否則按了畫面上毫無反應。
+    -- 兩顆批次鈕在側欄標頭裡、隨側欄隱藏：只動分類，側欄與側欄偏好一律不碰。
     SIDEBAR_PREFERENCE.value = nil
     panel = newPanel()
     click(panel.sidebarButton)
@@ -3052,41 +3166,13 @@ end)()
     checkEqual(SIDEBAR_PREFERENCE.value, true, "前提：收起側欄的偏好已寫下")
     SIDEBAR_PREFERENCE.writes = 0
     click(panel.collapseAllButton)
-    checkEqual(SIDEBAR_PREFERENCE.writes, 0,
-        "全部收合不碰側欄偏好，側欄已經收起時也一樣")
-    checkEqual(panel.sidebarCollapsed, true, "全部收合不得把側欄翻回展開")
     click(panel.expandAllButton)
-    checkEqual(panel.sidebarCollapsed, false,
-        "全部展開必須把玩家收起的側欄一併打開（不然這顆按鈕看起來沒反應）")
-    check(panel:sidebarWidth() > 0, "全部展開之後目錄真的看得見")
-    checkEqual(SIDEBAR_PREFERENCE.writes, 1, "打開側欄的偏好只寫一次")
-    checkEqual(SIDEBAR_PREFERENCE.value, false, "打開側欄的偏好必須被保存")
-
-    -- 窄視窗的強制收合是版面限制、不是玩家的意思：不得硬撐出側欄把內文擠爆。
-    panel.width = 500
-    panel.sidebarCollapsed = false
-    SIDEBAR_PREFERENCE.value = false
-    SIDEBAR_PREFERENCE.writes = 0
-    click(panel.collapseAllButton)
-    click(panel.expandAllButton)
-    check(panel:isSidebarForcedCollapsed(), "前提：500px 仍在強制收合區間")
-    checkEqual(panel:sidebarWidth(), 0,
-        "強制收合期間全部展開不得硬撐出側欄")
-    checkEqual(SIDEBAR_PREFERENCE.writes, 0,
-        "側欄偏好本來就是展開時，強制收合期間也不得多寫一次")
+    checkEqual(SIDEBAR_PREFERENCE.writes, 0, "全部收合／展開都不碰側欄偏好")
+    checkEqual(panel.sidebarCollapsed, true, "全部收合／展開都不翻動側欄")
     for index = 1, #panel.categoryOrder do
         checkEqual(panel.expandedCategories[panel.categoryOrder[index]], true,
-            "強制收合期間分類照樣全部打開（拉寬視窗就看得到）")
+            "側欄收起時分類照樣全部打開（打開側欄就看得到）")
     end
-    -- 但玩家明確收起過側欄時，偏好照樣記下「我要目錄」——與側欄開關同一條紀律。
-    panel.sidebarCollapsed = true
-    SIDEBAR_PREFERENCE.value = true
-    SIDEBAR_PREFERENCE.writes = 0
-    click(panel.expandAllButton)
-    checkEqual(SIDEBAR_PREFERENCE.value, false,
-        "強制收合期間也照樣記下「我要目錄」的偏好")
-    checkEqual(SIDEBAR_PREFERENCE.writes, 1, "偏好仍然只寫一次")
-    checkEqual(panel:sidebarWidth(), 0, "但視窗還是太窄，實際仍收合")
 
     -- 舊的單列 toggle 不得退化：批次之後單獨點一列仍然只影響那一列。
     SIDEBAR_PREFERENCE.value = false
@@ -3132,7 +3218,7 @@ end)()
 
 -- ---------------------------------------------------------------------------
 -- A 設計稿的圖示（框架 Icons，API v1 rev>=2）：文件樹的 chevron／folder／document，
--- 以及工具列四顆按鈕的 sidebar／language／resetSize／reload。
+-- 以及工具列按鈕的 sidebar／language／settings／server。
 -- 玩家實際會遇到三種環境，三種都要驗——圖示是外觀升級，缺了不能吃掉文字或操作：
 --   I1 框架有能力但**資產缺**（服主換掉圖、檔名打錯、舊資產包）→ draw 回 false，退回 ASCII；
 --   I2 資產齊全 → 圖示版面（座標、tint、按鈕加寬）；
@@ -3154,9 +3240,9 @@ end)()
         chevronLeft = "mui_icon_chevron_left.png",
         chevronDown = "mui_icon_chevron_down.png",
         language = "mui_icon_language.png",
-        reload = "mui_icon_reload.png",
-        resetSize = "mui_icon_reset_size.png",
         bell = "mui_icon_bell.png",
+        settings = "mui_art_settings.png",
+        server = "mui_art_server.png",
     }
     local function iconPath(key)
         return ICON_DIR .. ICON_FILES[key]
@@ -3222,17 +3308,14 @@ end)()
     checkEqual(texts[1].x, 26, "I1 資產缺：公告文字留在 x=26")
     checkEqual(panel.sidebarButton.iconTexture, nil, "I1 資產缺：側欄開關沒有 iconTexture")
     checkEqual(panel.langButton.iconTexture, nil, "I1 資產缺：語系按鈕沒有 iconTexture")
-    checkEqual(panel.resetButton.iconTexture, nil, "I1 資產缺：重設大小按鈕沒有 iconTexture")
-    checkEqual(panel.expandAllButton.iconTexture, nil,
-        "I1 資產缺：全部展開沒有 iconTexture（純文字按鈕照樣可按）")
-    checkEqual(panel.collapseAllButton.iconTexture, nil,
-        "I1 資產缺：全部收合沒有 iconTexture")
-    checkEqual(panel.voiceButton.iconTexture, nil, "I1 資產缺：語音按鈕沒有 iconTexture")
+    checkEqual(panel.settingsButton.iconTexture, nil, "I1 資產缺：設定按鈕沒有 iconTexture")
+    check(panel.expandAllButton.iconTexture == nil and panel.expandAllButton.title == "+"
+        and panel.collapseAllButton.iconTexture == nil and panel.collapseAllButton.title == "-",
+        "I1 資產缺：側欄標頭兩顆退成分類列同一組 ASCII 記號（不能變成空按鈕）")
     check(panel.navPrevButton.title == "<" and panel.navNextButton.title == ">",
         "I1 資產缺：上一則／下一則退成 ASCII 的 < >（不能變成沒有字也沒有圖的空按鈕）")
     local plainSidebarWidth = panel.sidebarButton.width
     local plainLangWidth = panel.langButton.width
-    local plainExpandWidth = panel.expandAllButton.width
     local plainCollapseWidth = panel.collapseAllButton.width
 
 
@@ -3257,7 +3340,7 @@ end)()
         "I2 chevron 落在 (4, 列高 24 置中 → 5)、邊長 14")
     checkEqual(images[2].path, iconPath("folder"), "I2 分類的第二顆圖示是 folder")
     checkEqual(images[2].x, 20, "I2 folder 接在 chevron 右側（x=20）")
-    checkEqual(images[1].tint, "0.7,0.7,0.7", "I2 未選中列的圖示染 TAB_TEXT_UNSELECTED")
+    checkEqual(images[1].tint, "0.62,0.62,0.62", "I2 未選中列的圖示染 TAB_TEXT_UNSELECTED")
     checkEqual(texts[1].tint, images[1].tint,
         "I2 圖示必須與同列文字同色，否則圖示看起來像壞掉的資產")
 
@@ -3277,10 +3360,8 @@ end)()
         "I2 圖示尺寸走原生 joypadTextureWH（預設 32 對 24px 高的工具列太大）")
     checkEqual(panel.langButton.iconTexture.path, iconPath("language"),
         "I2 語系按鈕掛 language 圖示")
-    checkEqual(panel.resetButton.iconTexture.path, iconPath("resetSize"),
-        "I2 重設大小按鈕掛 resetSize 圖示")
-    checkEqual(panel.voiceButton.iconTexture.path, iconPath("bell"),
-        "I2 語音按鈕掛 bell（不再和語系按鈕共用 language，兩顆分得出來）")
+    checkEqual(panel.settingsButton.iconTexture.path, iconPath("settings"),
+        "I2 設定按鈕掛 settings 圖示")
     check(panel.navPrevButton.iconTexture.path == iconPath("chevronLeft")
         and panel.navNextButton.iconTexture.path == iconPath("chevronRight"),
         "I2 上一則／下一則掛左右箭頭")
@@ -3298,30 +3379,20 @@ end)()
         "I2 全部展開掛 chevronDown（與展開中的分類列同一張資產）")
     checkEqual(panel.collapseAllButton.iconTexture.path, iconPath("chevronRight"),
         "I2 全部收合掛 chevronRight（與收合中的分類列同一張資產）")
-    checkEqual(panel.expandAllButton.joypadTextureWH, 14,
-        "I2 批次按鈕的圖示尺寸與其他工具列按鈕一致")
-    checkEqual(panel.collapseAllButton.joypadTextureWH, 14,
-        "I2 兩顆批次按鈕的圖示尺寸都不得留在原生預設 32")
-    checkEqual(panel.expandAllButton.width - plainExpandWidth, 19,
-        "I2 全部展開的加寬規則與其他按鈕相同")
-    checkEqual(panel.collapseAllButton.width - plainCollapseWidth, 19,
-        "I2 全部收合的加寬規則與其他按鈕相同")
-    -- 左組順序（由左往右）：目錄 -> 全部展開 -> 全部收合。順序寫成斷言是因為它是
-    -- 肌肉記憶，而且三顆的功能相鄰（都只動目錄的可見範圍），接錯位置玩家會按錯。
+    check(panel.expandAllButton.title == "" and panel.expandAllButton.width == 24
+        and panel.collapseAllButton.title == "" and panel.collapseAllButton.width == 24
+        and panel.collapseAllButton.joypadTextureWH == 14,
+        "I2 側欄標頭兩顆是純圖示按鈕：寬 = 圖示 14 + 左右各 5")
+    checkEqual(panel.expandAllButton.tooltip, "Expand all", "I2 批次按鈕的名稱放在 tooltip")
+    -- 側欄標頭：全部收合貼側欄右緣、全部展開在它左邊；工具列左邊只剩目錄 chip
     checkEqual(panel.sidebarButton:getX(), 6,
         "I2 目錄仍貼在工具列最左（左緣留一個 6px 間距）")
-    checkEqual(panel.expandAllButton:getX(),
-        panel.sidebarButton:getX() + panel.sidebarButton:getWidth() + 6,
-        "I2 全部展開緊接在目錄右邊（間距與其他按鈕相同）")
-    checkEqual(panel.collapseAllButton:getX(),
-        panel.expandAllButton:getX() + panel.expandAllButton:getWidth() + 6,
-        "I2 全部收合緊接在全部展開右邊")
-    check(panel.expandAllButton.anchorLeft == true
-        and panel.expandAllButton.anchorRight == false,
-        "I2 批次按鈕錨左：視窗變寬時留在目錄旁邊，不跟著右緣跑")
-    -- 範例包會寫伺服器磁碟，非 admin 連按鈕都不該有（server 端仍是權威）
-    checkEqual(panel.examplesButton, nil, "I2 非 admin 不得建立範例按鈕")
-    checkEqual(panel.reloadButton, nil, "前提檢查：非 admin 同樣沒有重新載入按鈕")
+    checkEqual(panel.collapseAllButton:getX() + panel.collapseAllButton:getWidth(),
+        panel:sidebarWidth() - 4, "I2 全部收合貼側欄右緣（留白 4）")
+    checkEqual(panel.expandAllButton:getX() + panel.expandAllButton:getWidth() + 4,
+        panel.collapseAllButton:getX(), "I2 全部展開緊接在全部收合左邊")
+    -- 伺服器管理會寫伺服器磁碟，非 admin 連按鈕都不該有（server 端仍是權威）
+    checkEqual(panel.adminButton, nil, "I2 非 admin 不得建立伺服器管理按鈕")
 
     -- SP／本地權威端沒有 player-targeted ack 收件人，admin 字串即使存在也不能建立兩顆
     -- 永遠無反應的網路操作按鈕。
@@ -3333,10 +3404,8 @@ end)()
     localAdminPanel:createChildren()
     checkEqual(localAdminPanel.adminVisible, false,
         "非 client 環境不得把 admin 網路操作標成可見")
-    checkEqual(localAdminPanel.examplesButton, nil,
-        "非 client 環境不得建立重建範例按鈕")
-    checkEqual(localAdminPanel.reloadButton, nil,
-        "非 client 環境不得建立重新載入按鈕")
+    checkEqual(localAdminPanel.adminButton, nil,
+        "非 client 環境不得建立伺服器管理按鈕")
     _G.isClient = savedIsClient
 
     -- 重新載入只有 admin 看得到，單獨換一次權限建面板
@@ -3344,35 +3413,34 @@ end)()
     local adminPanel = NBPanel:new()
     adminPanel:createChildren()
     _G.getAccessLevel = savedAccess
-    checkEqual(adminPanel.reloadButton.iconTexture.path, iconPath("reload"),
-        "I2 admin 的重新載入按鈕掛 reload 圖示")
-    checkEqual(adminPanel.examplesButton.iconTexture.path, iconPath("folder"),
-        "I2 admin 的範例按鈕掛 folder 圖示（與文件樹的分類同一張資產）")
-    checkEqual(adminPanel.examplesButton.joypadTextureWH, 14,
-        "I2 範例按鈕的圖示尺寸與其他工具列按鈕一致")
-    -- 右側順序（addToolbarButton 由右往左排）：重新載入最右、範例在它左邊，
-    -- 再往左是重設大小與語系。順序寫成斷言是因為它是肌肉記憶：每天要按的那顆留在最右。
-    checkEqual(adminPanel.width - 6 - adminPanel.reloadButton:getWidth(),
-        adminPanel.reloadButton:getX(),
-        "I2 重新載入必須貼在工具列最右（右緣留一個 6px 間距）")
-    check(adminPanel.examplesButton:getX() + adminPanel.examplesButton:getWidth()
-        < adminPanel.reloadButton:getX(),
-        "I2 範例按鈕必須排在重新載入的左邊")
-    check(adminPanel.resetButton:getX() + adminPanel.resetButton:getWidth()
-        < adminPanel.examplesButton:getX(),
-        "I2 重設大小必須排在範例按鈕的左邊")
-    check(adminPanel.langButton:getX() + adminPanel.langButton:getWidth()
-        < adminPanel.resetButton:getX(),
-        "I2 語系必須排在重設大小的左邊（右側整組維持既有相對順序）")
+    checkEqual(adminPanel.adminButton.iconTexture.path, iconPath("server"),
+        "I2 admin 的伺服器管理按鈕掛 server 圖示")
+    checkEqual(adminPanel.adminButton.onclick, NBPanel.onAdminButton,
+        "I2 伺服器管理按鈕接到 onAdminButton")
+    -- 右側順序（由右往左）：伺服器管理最右、設定在它左邊、再往左是語言。
+    checkEqual(adminPanel.width - 6 - adminPanel.adminButton:getWidth(),
+        adminPanel.adminButton:getX(),
+        "I2 伺服器管理必須貼在工具列最右（右緣留一個 6px 間距）")
+    checkEqual(adminPanel.settingsButton:getX() + adminPanel.settingsButton:getWidth() + 6,
+        adminPanel.adminButton:getX(), "I2 設定緊接在伺服器管理左邊")
+    checkEqual(adminPanel.langButton:getX() + adminPanel.langButton:getWidth() + 6,
+        adminPanel.settingsButton:getX(), "I2 語言緊接在設定左邊")
+    checkEqual(panel.width - 6 - panel.settingsButton:getWidth(), panel.settingsButton:getX(),
+        "I2 非 admin：設定貼在工具列最右")
     check(adminPanel.minimumWidth > panel.minimumWidth,
         "I2 多一顆 admin 按鈕必須把動態 minimumWidth 一起撐大，否則工具列會重疊")
-    -- 左組的右緣是**最右那顆**（全部收合），不是側欄開關：拿側欄開關算會少算兩顆按鈕，
-    -- 左右兩組就會在預設寬度下重疊。
-    check(adminPanel.voiceButton:getX() + adminPanel.voiceButton:getWidth()
-        < adminPanel.langButton:getX(), "voice and notice language buttons do not overlap")
-    check(adminPanel.collapseAllButton:getX() + adminPanel.collapseAllButton:getWidth() + 6
-        <= adminPanel.voiceButton:getX(),
+    check(adminPanel.sidebarButton:getX() + adminPanel.sidebarButton:getWidth() + 6
+        <= adminPanel.langButton:getX(),
         "I2 預設寬度下左／右工具列群不得重疊")
+    -- 設定／管理視窗缺席（這個 harness 沒載入 NBSettings／NBAdmin）時的退路
+    do
+        local reloads = 0
+        local savedOnReload = adminPanel.onReload
+        adminPanel.onReload = function() reloads = reloads + 1 end
+        adminPanel.adminButton.onclick(adminPanel, adminPanel.adminButton)
+        checkEqual(reloads, 1, "管理視窗缺席：伺服器管理鈕退回直接重新載入")
+        adminPanel.onReload = savedOnReload
+    end
 
     -- 小畫面／大字型／admin 四鈕：建立當下就要把目前寬度夾到動態 minimum，
     -- 不能只改限制值後仍讓這一幀維持重疊。
@@ -3383,7 +3451,7 @@ end)()
     narrowAdmin:createChildren()
     _G.getAccessLevel = savedAccess
     check(narrowAdmin.minimumWidth > 460,
-        "I2 640×480 admin 工具列需要的動態 minimumWidth 應高於 72% 預設寬 460")
+        "I2 640×480 admin 工具列需要的動態 minimumWidth 應高於預設寬 460（被螢幕寬 72% 夾住）")
     checkEqual(narrowAdmin.width, narrowAdmin.minimumWidth,
         "I2 createChildren 必須立即把目前寬度夾到動態 minimumWidth")
     narrowAdmin:setWidth(700)
@@ -3398,7 +3466,8 @@ end)()
     UNREAD_IDS.rule1 = true
     panel, tree, drawRow = newPanel()
     texts, images = drawRow(4) -- file:rule1（未讀、未選中）
-    checkEqual(images[#images].x, 400 - 14, "捲軸不可見時未讀點仍在 width-14")
+    checkEqual(texts[1].tint, "1,1,1", "未讀的公告列沒選中也是白字（與已讀的暗字分得出來）")
+    checkEqual(images[#images].x, 319 - 14, "捲軸不可見時未讀點仍在 width-14")
     local availableNoScroll = tree.items[4].item.fitWidth
     tree.height = 48
     tree.vscroll = {
@@ -3418,7 +3487,7 @@ end)()
     check(stencilRect ~= nil and stencilRect.w == tree.width - 13,
         "原生 listbox prerender 在 vscroll 可見時把 stencil 右緣收到 width-13")
     texts, images = drawRow(4)
-    checkEqual(images[#images].x, 400 - 17 - 14,
+    checkEqual(images[#images].x, 319 - 17 - 14,
         "捲軸可見時未讀點左移 17px（避開 stencil 右緣，不被裁掉）")
     checkEqual(tree.items[4].item.fitWidth, availableNoScroll - 17,
         "捲軸可見時文字可用寬同步少 17px（紅點與文字之間的 6px 間距不變）")
@@ -3447,15 +3516,13 @@ end)()
 end)()
 
 -- ---------------------------------------------------------------------------
--- 重建範例按鈕的互動（按鈕 -> 語系選單 -> 送出）與六則 toast。
--- 這顆按鈕會**直接覆寫伺服器 live tree** 的 categories.txt、README.txt 與選定語系的
--- 三份公告，所以互動契約本身就是安全機制：
---   * 按下按鈕**不得送出任何東西**，只開一個選單（誤觸不該覆寫服主的分類設定）；
---   * 選單恰好兩項（CH／EN），兩項的文字都必須明說會覆寫 categories.txt；
+-- 重建範例的送出（管理視窗的確認框按下確定後呼叫 onExamplesLanguageSelected）與六則回饋。
+-- 它會**直接覆寫伺服器 live tree** 的 categories.txt、README.txt 與選定語系的三份公告：
 --   * 選了哪個語系就必須送哪個語系（接錯參數＝重建錯語系，服主的公告被換掉）；
---   * 送出成功／送不出去各一則 toast（送出 != 伺服器已寫好）；
+--   * 送出成功／送不出去各一則（送出 != 伺服器已寫好）；
 --   * server 的四種結果各一則，成功那則必須把檔數帶進文字；
---   * 非 admin 呼叫任一入口都不得送出（按鈕本來就不存在，這是第二層）。
+--   * 每一則同時出 toast 與寫進管理視窗（NBAdmin.onStatus）；
+--   * 非 admin 呼叫入口不得送出（按鈕本來就不存在，這是第二層）。
 -- getText 的 stub 平常只回 "[key]"，這一段臨時換成會把參數接在後面的版本——
 -- 否則「成功幾檔」與「送出的是哪個語系」進不進 toast 完全驗不到。
 -- ---------------------------------------------------------------------------
@@ -3463,10 +3530,11 @@ end)()
     local savedAccess = _G.getAccessLevel
     local savedGetText = _G.getText
     local savedToastShow = NBToast.show
-    local toasts = {}
+    local toasts, statuses = {}, {}
     NBToast.show = function(message)
         toasts[#toasts + 1] = message
     end
+    _G.NBAdmin = { onStatus = function(text) statuses[#statuses + 1] = text end }
     _G.getText = function(key, ...)
         local parts = { tostring(key) }
         local values = { ... }
@@ -3481,68 +3549,27 @@ end)()
         EXAMPLE_REQUESTS.count = 0
         EXAMPLE_REQUESTS.langs = {}
         CONTEXT_MENUS.list = {}
-        toasts = {}
+        toasts, statuses = {}, {}
     end
 
     _G.getAccessLevel = function() return "admin" end
     local panel = NBPanel:new()
     panel:createChildren()
 
-    -- 按鈕的 callback 必須真的是 onExamples：測試若自己直接呼叫 onExamples，
-    -- 接錯 callback（例如貼上成 onReload）這一段就完全看不出來。
-    checkEqual(panel.examplesButton.onclick, NBPanel.onExamples,
-        "重建範例按鈕的 callback 必須是 NBPanel.onExamples")
-    checkEqual(panel.examplesButton.title, "[IGUI_MinidoracatNB_Examples]",
-        "重建範例按鈕的標題走自己的翻譯鍵")
-
-    -- --- 1. 按一下只開選單，**零送出** ------------------------------------------
-    resetRequests()
-    EXAMPLE_REQUESTS.allow = true
-    panel.examplesButton.onclick(panel, panel.examplesButton)
-    checkEqual(EXAMPLE_REQUESTS.count, 0,
-        "按下按鈕不得送出任何請求（誤觸不該覆寫伺服器的 categories.txt）")
-    checkEqual(#toasts, 0, "按下按鈕不得出 toast（還沒送出任何東西）")
-    checkEqual(#CONTEXT_MENUS.list, 1, "按下按鈕必須恰好開一個原生 context menu")
-
-    local menu = CONTEXT_MENUS.list[1]
-    checkEqual(#menu.options, 2, "選單必須恰好兩項（CH／EN），不得列出其他語系")
-    checkEqual(menu.options[1].title, "[IGUI_MinidoracatNB_ExamplesLangCH]",
-        "第一項是繁體中文，走自己的翻譯鍵")
-    checkEqual(menu.options[2].title, "[IGUI_MinidoracatNB_ExamplesLangEN]",
-        "第二項是 English，走自己的翻譯鍵")
-    local optionIndex
-    for optionIndex = 1, #menu.options do
-        checkEqual(menu.options[optionIndex].callback,
-            NBPanel.onExamplesLanguageSelected,
-            "選單每一項都必須接到 onExamplesLanguageSelected（接錯就重建錯東西）")
-        checkEqual(menu.options[optionIndex].target, panel,
-            "選單每一項的 target 必須是面板自己")
-    end
-    checkEqual(menu.options[1].param, "CH", "第一項必須帶 CH")
-    checkEqual(menu.options[2].param, "EN", "第二項必須帶 EN")
-    -- 選單開在按鈕正下方（與語系選單同一套定位）
-    checkEqual(menu.x, panel.examplesButton:getAbsoluteX(),
-        "選單必須對齊按鈕左緣")
-    checkEqual(menu.y,
-        panel.examplesButton:getAbsoluteY() + panel.examplesButton:getHeight(),
-        "選單必須開在按鈕正下方")
-
-    -- --- 2. 兩個語系各選一次：送出的語系必須與選項一致 ---------------------------
+    -- --- 1. 兩個語系各送一次：送出的語系必須與參數一致 ---------------------------
     local SELECTED = { "CH", "EN" }
     local selectIndex
     for selectIndex = 1, #SELECTED do
         local language = SELECTED[selectIndex]
         resetRequests()
-        panel.examplesButton.onclick(panel, panel.examplesButton)
-        local option = CONTEXT_MENUS.list[1].options[selectIndex]
-        option.callback(option.target, option.param)
-        checkEqual(EXAMPLE_REQUESTS.count, 1,
-            "選了語系才送出，而且恰好一次：" .. language)
-        checkEqual(EXAMPLE_REQUESTS.langs[1], language,
-            "送出的語系必須就是選單那一項帶的值：" .. language)
+        EXAMPLE_REQUESTS.allow = true
+        panel:onExamplesLanguageSelected(language)
+        checkEqual(EXAMPLE_REQUESTS.count, 1, "送出恰好一次：" .. language)
+        checkEqual(EXAMPLE_REQUESTS.langs[1], language, "送出的語系必須就是參數：" .. language)
         checkEqual(#toasts, 1, "送出後必須有一則回饋：" .. language)
         checkEqual(toasts[1], "[IGUI_MinidoracatNB_ExamplesSent|" .. language .. "]",
             "送出成功顯示『已送出』並帶語系（連按兩次不同語系要分得出來）：" .. language)
+        checkEqual(statuses[1], toasts[1], "同一則也寫進管理視窗：" .. language)
     end
 
     -- --- 3. 送不出去（網路層拋錯／client 端語系驗證失敗） -----------------------
@@ -3554,32 +3581,20 @@ end)()
         "送不出去必須明說，不得靜默（否則分不出按鈕壞了還是伺服器沒反應）")
     EXAMPLE_REQUESTS.allow = true
 
-    -- --- 4. 原生端沒有可用的 context menu -------------------------------------
-    resetRequests()
-    CONTEXT_MENUS.allow = false
-    local menuOk = pcall(function()
-        panel.examplesButton.onclick(panel, panel.examplesButton)
-    end)
-    CONTEXT_MENUS.allow = true
-    check(menuOk, "ISContextMenu.get 回 nil 時不得拋錯")
-    checkEqual(EXAMPLE_REQUESTS.count, 0, "開不出選單時不得改成直接送出")
-    checkEqual(#toasts, 0, "開不出選單時不得出誤導的 toast")
-
-    -- --- 5. 權限當場被撤掉：按鈕還在畫面上，但兩個入口都不得動作 ----------------
+    -- --- 5. 權限當場被撤掉：確認框還在畫面上，但送出入口不得動作 ----------------
     resetRequests()
     _G.getAccessLevel = function() return "None" end
-    panel:onExamples(panel.examplesButton)
-    checkEqual(#CONTEXT_MENUS.list, 0, "非 admin 不得開出重建範例選單")
     panel:onExamplesLanguageSelected("CH")
     checkEqual(EXAMPLE_REQUESTS.count, 0, "非 admin 不得送出重建範例請求")
     checkEqual(#toasts, 0, "非 admin 的點擊不得留下任何 toast")
     _G.getAccessLevel = function() return "admin" end
 
     -- --- 6. server 的四種結果：走的是真正註冊上去的那個 handler -----------------
-    toasts = {}
+    toasts, statuses = {}, {}
     NBPanel.onExamplesStatus({ kind = "success", count = 5 })
     checkEqual(toasts[1], "[IGUI_MinidoracatNB_ExamplesDone|5]",
         "成功的 toast 必須帶上實際寫出的檔數")
+    checkEqual(statuses[1], toasts[1], "伺服器結果也寫進管理視窗")
 
     toasts = {}
     NBPanel.onExamplesStatus({ kind = "failed" })
@@ -3610,9 +3625,11 @@ end)()
     _G.getAccessLevel = savedAccess
     _G.getText = savedGetText
     NBToast.show = savedToastShow
+    _G.NBAdmin = nil
 end)()
 
--- Real ISSliderPanel input -> existing volume option -> local preview.
+-- Voice preview lifecycle (volume itself lives in the settings window / ModOptions now)
+-- and the mute reason the settings window shows.
 ;(function()
     local savedManager, savedToast, savedSandbox = getSoundManager, NBToast.show, SandboxVars
     local active, played, messages = {}, 0, {}
@@ -3635,45 +3652,34 @@ end)()
     SOUND_VOLUME.value, SOUND_VOLUME.saves = 1, 0
     local panel = NBPanel:new()
     panel:createChildren()
-    local slider = panel.volumeSlider
-    slider.parent = panel
     panel:onVoiceLanguageSelected("EN")
     checkEqual(active[1].name, "MinidoracatNBVoiceENStacy", "language selection previews immediately")
     panel:onVoiceLanguageSelected("JP")
     check(active[1] == nil and active[2].name == "MinidoracatNBVoiceJPStacy",
         "new selection replaces only the previous preview")
 
-    local bar = slider.sliderBarDim
-    slider:onMouseDown(bar.x + bar.w, 5)
-    checkEqual(SOUND_VOLUME.value, 1, "grabbing the current knob does not change volume")
-    checkEqual(active[2], nil, "same-value drag still stops the preceding sample")
-    slider.getMouseX = function() return bar.x + bar.w * 0.25 end
-    slider:onMouseMove(0, 0)
-    checkEqual(SOUND_VOLUME.value, 0.25, "drag changes live volume")
-    checkEqual(SOUND_VOLUME.saves, 0, "drag does not write on each pointer movement")
-    check(active[2] == nil, "drag stops the old sample before changing volume")
-    slider.getMouseX = function() return bar.x + bar.w * 0.75 end
-    slider:onMouseMoveOutside(0, 0)
-    checkEqual(SOUND_VOLUME.value, 0.75, "native outside drag changes live volume")
-    slider:onMouseUpOutside(0, 0)
-    checkEqual(SOUND_VOLUME.saves, 1, "outside release saves once")
-    checkEqual(active[3].volume, 0.75, "release previews at the final volume")
-    slider:onJoypadDirLeft()
-    check(active[3] == nil and active[4].volume == 0.7,
-        "joypad adjustment replaces preview at the new volume")
-    slider:onMouseDown(bar.x, 5)
-    slider:onMouseUp(0, 0)
-    checkEqual(played, 4, "zero percent stops preview without starting a new sound")
-    checkEqual(active[4], nil, "zero percent silences the preceding sample")
+    SOUND_VOLUME.value = 0
+    panel:onVoiceLanguageSelected("EN")
+    checkEqual(played, 2, "zero volume stops preview without starting a new sound")
+    checkEqual(active[2], nil, "zero volume silences the preceding sample")
     check(contains(messages[#messages], "PreviewMuted"), "mute produces visible feedback")
+    SOUND_VOLUME.value = 1
     _G.SandboxVars = { MinidoracatNB = { NotifySound = false } }
-    slider:onJoypadDirRight()
-    checkEqual(played, 4, "server mute applies to manual previews")
+    panel:onVoiceLanguageSelected("EN")
+    checkEqual(played, 2, "server mute applies to manual previews")
     _G.SandboxVars = {}
     panel:onVoiceLanguageSelected("EN")
-    checkEqual(played, 5, "positive volume can preview again")
+    checkEqual(played, 3, "positive volume can preview again")
+
+    -- 關面板：停試聽，並關掉錨在面板上的設定／管理視窗（兩個模組都可能缺席）
+    local closed = {}
+    _G.NBSettings = { close = function() closed[#closed + 1] = "settings" end }
+    _G.NBAdmin = { close = function() closed[#closed + 1] = "admin" end }
     panel:setVisible(false)
-    checkEqual(active[5], nil, "closing the panel stops its sample")
+    checkEqual(active[3], nil, "closing the panel stops its sample")
+    checkEqual(table.concat(closed, ","), "settings,admin", "closing the panel closes both side windows")
+    _G.NBSettings, _G.NBAdmin = nil, nil
+    check(pcall(panel.setVisible, panel, false), "closing the panel works without the side windows")
 
     -- Java visibility changes do not call NBPanel:setVisible.
     local visible = true
@@ -3681,69 +3687,29 @@ end)()
     panel:onVoiceLanguageSelected("EN")
     visible = false
     panel:update()
-    checkEqual(active[6], nil, "native Toggle UI stops the sample through update")
-    visible = true
-    local savedCount = SOUND_VOLUME.saves
-    slider:onMouseDown(bar.x + bar.w * 0.25, 5)
-    visible = false
-    panel:update()
-    checkEqual(SOUND_VOLUME.saves, savedCount + 1, "hiding mid-drag commits once without preview")
-    visible = true
-    slider.getMouseX = function() return bar.x + bar.w * 0.9 end
-    slider:onMouseMove(0, 0)
-    panel:update()
-    checkEqual(SOUND_VOLUME.value, 0.25, "showing UI again cannot continue a released drag")
-    checkEqual(SOUND_VOLUME.saves, savedCount + 1, "visibility recovery does not save twice")
-    checkEqual(played, 6, "native hiding never starts a preview")
+    checkEqual(active[4], nil, "native Toggle UI stops the sample through update")
+    checkEqual(played, 4, "native hiding never starts a preview")
+    panel.getIsVisible = nil
 
-    -- Wheel: one notch = one step; down (del > 0) lowers. Each notch saves and previews like a release.
-    SOUND_VOLUME.value = 0.5
-    slider:setCurrentValue(50, true)
-    savedCount = SOUND_VOLUME.saves
-    check(slider:onMouseWheel(1) == true, "slider consumes the wheel")
-    checkEqual(SOUND_VOLUME.value, 0.45, "wheel down lowers one step")
-    checkEqual(SOUND_VOLUME.saves, savedCount + 1, "wheel notch saves")
-    checkEqual(played, 7, "wheel notch previews")
-    checkEqual(active[7].volume, 0.45, "wheel preview plays at the new volume")
-    slider:onMouseWheel(-1)
-    slider:onMouseWheel(-1)
-    checkEqual(SOUND_VOLUME.value, 0.55, "wheel up raises one step per notch")
-    check(active[8] == nil and active[9] ~= nil, "each wheel preview replaces the previous one")
+    -- 設定視窗的靜音說明：服主關掉優先，其次是玩家的開關，最後才是音量 0
+    _G.SandboxVars = { MinidoracatNB = { NotifySound = false } }
+    checkEqual(NBPanel.muteReason(), "server", "server mute wins over everything")
+    _G.SandboxVars = {}
     SOUND_VOLUME.value = 1
-    slider:setCurrentValue(100, true)
-    savedCount = SOUND_VOLUME.saves
-    slider:onMouseWheel(-1)
-    checkEqual(slider:getCurrentValue(), 100, "wheel clamps at 100")
-    checkEqual(SOUND_VOLUME.saves, savedCount, "clamped notch does not rewrite settings")
-    checkEqual(played, 9, "clamped notch does not replay")
-
-    -- AutoDrive HUD slider palette reaches the framework painter.
-    local skinUI, painted = MinidoracatUI.v1.Skin, nil
-    local realPainter = skinUI.slider
-    skinUI.slider = function(...)
-        painted = select(7, ...)
-        return realPainter(...)
-    end
-
-    local drawn = {}
-    slider.drawText = function(_, text) drawn[#drawn + 1] = text end
-    SOUND_VOLUME.value = 0.45
-    slider:render()
-    checkEqual(drawn[#drawn], "45%", "slider reflects changes from the other settings surface")
-    skinUI.slider = realPainter
-    local function rgba(c) return string.format("%g,%g,%g,%g", c.r, c.g, c.b, c.a) end
-    check(type(painted) == "table", "slider passes a palette to the framework painter")
-    checkEqual(rgba(painted.track), "0.22,0.22,0.22,1", "slider track matches AutoDrive")
-    checkEqual(rgba(painted.fill), "0.75,0.55,0.2,1", "slider fill matches AutoDrive")
-    checkEqual(rgba(painted.knob), "1,1,1,1", "slider knob matches AutoDrive")
-    checkEqual(rgba(painted.border), "0.353,0.353,0.353,0.95", "slider border matches AutoDrive")
-    panel.isCollapsed = true
-    drawn = {}
-    slider:render()
-    checkEqual(#drawn, 0, "collapsed panel does not render slider labels")
-    check(panel.voiceButton:getX() + panel.voiceButton:getWidth() < slider:getX()
-        and slider:getX() + slider:getWidth() < panel.langButton:getX(),
-        "voice, volume and text-language controls do not overlap")
+    checkEqual(NBPanel.muteReason(), nil, "audible when nothing mutes it")
+    SOUND_VOLUME.value = 0
+    checkEqual(NBPanel.muteReason(), "volume", "volume 0 without a player switch reads as volume")
+    local savedSoundEnabled = NBOptions.soundEnabled
+    NBOptions.soundEnabled = function() return false end
+    SOUND_VOLUME.value = 0 -- soundVolume() is 0 while the switch is off, volume stays configured
+    NBOptions.volumePercent = function() return 60 end
+    checkEqual(NBPanel.muteReason(), "self", "player switch off reads as self")
+    NBOptions.volumePercent = function() return SOUND_VOLUME.value * 100 end
+    NBOptions.soundEnabled = savedSoundEnabled
+    SOUND_VOLUME.value = 1
+    checkEqual(NBPanel.VOICE_CHOICES[1], "chime", "voice choices are exported in menu order")
+    checkEqual(NBPanel.voiceChoiceLabel("CH"), "[IGUI_MinidoracatNB_Voice_CH]",
+        "voice labels are exported for the settings window")
     _G.getSoundManager = savedManager
     NBToast.show, _G.SandboxVars = savedToast, savedSandbox
     SOUND_VOLUME.value, VOICE_PREFERENCE.value = 1, "chime"
@@ -3971,16 +3937,16 @@ end
     checkEqual(panel.fileEntries.n1.title, "2026/11/17 Server maintenance",
         "搜尋索引與 Toast 用的標題仍是全名")
 
-    -- 列的畫法（側欄 400、無圖示版面：公告列文字 x=26、右側留白 20）。
-    -- "11/17" = 5 字 x 8px = 40，結尾對齊 400-20=380 → x=340；標題可用寬 = 400-26-20-(40+6) = 308
+    -- 列的畫法（側欄 319、無圖示版面：公告列文字 x=26、右側留白 20）。
+    -- "11/17" = 5 字 x 8px = 40，結尾對齊 319-20=299 → x=259；標題可用寬 = 319-26-20-(40+6) = 227
     local texts = {}
     tree.drawText = function(_, text, x) texts[#texts + 1] = { text = text, x = x } end
     tree.items[index].index = index
     tree:doDrawItem(0, tree.items[index], false)
     checkEqual(texts[1].text, "Server maintenance", "列上畫的是拆掉日期的標題")
     checkEqual(texts[2].text, "11/17", "右側畫出日期")
-    checkEqual(texts[2].x, 340, "日期的結尾對齊列的右側留白")
-    checkEqual(tree.items[index].item.fitWidth, 308, "標題的可用寬扣掉日期與 6px 間距")
+    checkEqual(texts[2].x, 259, "日期的結尾對齊列的右側留白")
+    checkEqual(tree.items[index].item.fitWidth, 227, "標題的可用寬扣掉日期與 6px 間距")
     checkEqual(tree.items[index].tooltip, "2026/11/17 Server maintenance",
         "日期被縮短的列，提示框給完整標題（含年份）")
     tree.width = 100
@@ -3988,7 +3954,7 @@ end
     tree:doDrawItem(0, tree.items[index], false)
     checkEqual(#texts, 1, "側欄太窄（小字會佔掉一半以上）時標題優先，不畫日期")
     checkEqual(tree.items[index].item.fitWidth, 54, "不畫日期時標題拿回整段寬度（100-26-20）")
-    tree.width = 400
+    tree.width = 319
 
     -- 分類列的未讀數（含收合起來看不見的）與側欄的未讀行
     checkEqual(browseRow(panel, "category", "10_news").trail, "2", "分類列寫出它底下有幾則未讀")
@@ -3996,10 +3962,20 @@ end
     checkEqual(browseRow(panel, "category", "").trail, nil, "沒有未讀的分類不寫數字")
     local summary = {}
     panel.drawText = function(_, text, x, y) summary[#summary + 1] = { text = text, x = x, y = y } end
+    _G.getText = function(key, ...)
+        if key == "IGUI_MinidoracatNB_UnreadCount" then return "U:" .. tostring(...) end
+        return getTextWithArgs(key, ...)
+    end
     panel:drawUnreadSummary()
-    checkEqual(summary[1].text, "[IGUI_MinidoracatNB_UnreadCount:3]", "側欄的未讀行寫出全部未讀數")
+    _G.getText = getTextWithArgs
+    checkEqual(summary[1].text, "U:3", "側欄的未讀行寫出全部未讀數")
     check(summary[1].x == 4 and summary[1].y == 75,
-        "未讀行在搜尋列與文件樹之間（y = 樹頂 95 - 行高 22 + 2）")
+        "未讀行在側欄標頭列、和全部展開／收合同一列（y = 樹頂 95 - 行高 22 + 2）")
+    summary = {}
+    panel:drawUnreadSummary()
+    check(#summary[1].text < #"[IGUI_MinidoracatNB_UnreadCount:3]",
+        "未讀行放不下時截斷在全部展開鈕左邊，不壓到按鈕")
+    summary = {}
 
     -- 導覽列：位置字、按鈕狀態與幾何。無圖示版面：< 與 > 各寬 8+16=24；
     -- 位置字欄寬照「7,7」那句量（36 字 = 288）；未讀鈕 33 字 x 8 + 16 = 280。
@@ -4009,16 +3985,16 @@ end
     check(panel.navNextButton.enable ~= false, "第一則：下一則可用")
     checkEqual(panel.navUnreadButton.title, "[IGUI_MinidoracatNB_NextUnread:3]",
         "下一則未讀鈕寫出還剩幾則")
-    check(panel.navPrevButton.x == 406 and panel.navPrevButton.y == 913,
-        "上一則貼齊內文區左緣（側欄 400 + 6），在導覽列裡垂直置中（912 + 1）")
-    checkEqual(panel.navNextButton.x, 730, "下一則在位置字欄的右邊（406+24+6+288+6）")
-    checkEqual(panel.navUnreadButton.x + panel.navUnreadButton.width, 1376,
+    checkEqual(panel.navPrevButton.x, 325, "上一則貼齊內文區左緣（側欄 319 + 6）")
+    checkEqual(panel.navPrevButton.y, 719, "上一則在導覽列裡垂直置中（導覽列頂 718 + 1）")
+    checkEqual(panel.navNextButton.x, 649, "下一則在位置字欄的右邊（325+24+6+288+6）")
+    checkEqual(panel.navUnreadButton.x + panel.navUnreadButton.width, 992,
         "下一則未讀靠右，離面板右緣 6px")
     local centred = {}
     panel.drawTextCentre = function(_, text, x) centred[#centred + 1] = { text = text, x = x } end
     panel:drawNavBar()
-    check(#centred == 1 and centred[1].text == panel.navPositionText and centred[1].x == 580,
-        "位置字置中畫在上一則與下一則之間（436 + 288/2）")
+    check(#centred == 1 and centred[1].text == panel.navPositionText and centred[1].x == 499,
+        "位置字置中畫在上一則與下一則之間（355 + 288/2）")
 
     -- 出錯的占位多畫一行「接下來怎麼辦」；同步中與沒有公告維持一行
     local function placeholderLines(state)
@@ -4031,8 +4007,14 @@ end
     local timeoutLines = placeholderLines("timeout")
     check(#timeoutLines == 2 and timeoutLines[2] == timeoutLines[1] + 22,
         "同步逾時的占位有第二行（字高 18 + 間距 4）")
-    local errorLines = placeholderLines("error")
-    check(#errorLines == 2 and errorLines[2] == errorLines[1] + 22, "無法顯示的占位有第二行")
+    -- 無法顯示改畫內文區頂端的錯誤橫幅（三行：哪裡錯、哪一份、怎麼辦），不走置中的占位字
+    local bannerTexts = {}
+    panel.drawText = function(_, text, x, y) bannerTexts[#bannerTexts + 1] = { text = text, y = y } end
+    checkEqual(#placeholderLines("error"), 0, "無法顯示不畫置中占位")
+    check(#bannerTexts == 3 and bannerTexts[2].y == bannerTexts[1].y + 22
+        and bannerTexts[1].y > panel.richText:getY() - panel:bodyTopHeight(),
+        "錯誤橫幅三行，畫在麵包屑下面")
+    panel.drawText = function(_, text, x, y) summary[#summary + 1] = { text = text, x = x, y = y } end
     checkEqual(#placeholderLines("syncing"), 1, "同步中只有一行")
     checkEqual(#placeholderLines("empty"), 1, "沒有公告只有一行")
     panel.contentState = "ready"
@@ -4084,12 +4066,27 @@ end
 
     -- 搜尋中：上一則／下一則只走命中的公告（n3、o1 的標題有 notice）
     panel:selectFile("welcome", false)
+    panel:updateLayout()
+    local richTop = panel.richText:getY()
     panel:setSearchQuery("notice")
     checkEqual(panel.selectedFileId, "welcome", "打字只篩選目錄，不換公告")
     checkEqual(panel.navPositionText, "", "目前這一則不在搜尋結果裡：不寫位置")
     check(panel.navPrevButton.enable == false and panel.navNextButton.enable ~= false,
         "不在搜尋結果裡時只能往下走到第一筆命中")
-    checkEqual(panel.docTree.y, 117, "搜尋中文件樹再讓出一行給搜尋狀態（95 + 22）")
+    checkEqual(panel.docTree.y, 95, "搜尋中文件樹不讓位：本篇第幾筆搬到內文的搜尋列")
+    checkEqual(panel.richText:getY() - richTop, panel.stripRowHeight, "搜尋中內文往下讓出一列搜尋列")
+    summary = {}
+    panel:drawUnreadSummary()
+    local shown = summary[1].text:gsub("%.%.%.$", "")
+    check(#shown > 0 and ("[IGUI_MinidoracatNB_SearchMatchCount:2]"):find(shown, 1, true) == 1
+        and panel.unreadSummaryCache.count == 2, "搜尋中側欄標頭寫符合幾則（窄側欄截斷）")
+    checkEqual(panel.navUnreadAllText, "[IGUI_MinidoracatNB_UnreadAll:0]", "搜尋中全部未讀數搬到導覽列")
+    checkEqual(panel.navUnreadAllX, nil, "導覽列放不下「全部未讀」時不畫，不壓到下一則")
+    summary = {}
+    panel:drawSearchStrip()
+    check(summary[1] and summary[1].text:find("[IGUI_MinidoracatNB_SearchActive", 1, true) == 1
+        and summary[1].x > 319 and summary[1].x + 8 * #summary[1].text <= panel.searchPrevHitButton.x,
+        "搜尋列從內文左緣寫「搜尋：查詢字」，截在上一筆鈕前面")
     click(panel.navNextButton)
     checkEqual(panel.selectedFileId, "n3", "搜尋中的下一則＝第一筆命中")
     checkEqual(panel.navPositionText, "[IGUI_MinidoracatNB_NavPosition:1,2]", "位置字的分母換成命中數")
@@ -4111,19 +4108,19 @@ end
     panel:scrollBody(-500)
     checkEqual(scrollY, 0, "往上不超過開頭")
     panel:scrollBody(99999)
-    checkEqual(scrollY, -4131, "往下不超過內容底（內容高 5000 - 可視高 869）")
+    checkEqual(scrollY, -(5000 - panel.richText:getHeight()), "往下不超過內容底（內容高 5000 - 可視高）")
 
     -- 窄視窗：位置字放不下就不畫，下一則緊接上一則，不和右側的未讀鈕重疊
     panel:setWidth(700)
     panel:updateLayout()
-    checkEqual(panel.navNextButton.x, 246, "700 寬：下一則緊接上一則（側欄 210+6+24+6）")
+    checkEqual(panel.navNextButton.x, 260, "700 寬：下一則緊接上一則（側欄 224+6+24+6）")
     check(panel.navNextButton.x + panel.navNextButton.width <= panel.navUnreadButton.x,
         "700 寬：下一則不和未讀鈕重疊")
     centred = {}
     panel:drawNavBar()
     checkEqual(#centred, 0, "位置字放不下時不畫")
     -- 側欄收起來：導覽列從內文左緣起算，照常可用
-    panel:setWidth(1382)
+    panel:setWidth(998)
     panel:onSidebarToggle()
     panel:updateLayout()
     checkEqual(panel.navPrevButton.x, 6, "側欄收起來時上一則貼齊面板左緣")
@@ -4278,7 +4275,8 @@ end)()
     -- PgDn／PgUp 捲內文，游標不動
     local cursorBefore = tree.cursor
     check(press(K.KEY_NEXT), "PgDn 被面板吃掉")
-    checkEqual(scrollY, -845, "PgDn 把內文往下捲一頁（可視高 869 - 一列 24）")
+    local pageDown = -(panel.richText:getHeight() - 24)
+    checkEqual(scrollY, pageDown, "PgDn 把內文往下捲一頁（可視高 - 一列 24）")
     press(K.KEY_PRIOR)
     checkEqual(scrollY, 0, "PgUp 捲回來")
     checkEqual(tree.cursor, cursorBefore, "捲內文時游標留在目錄原位")
@@ -4292,7 +4290,7 @@ end)()
     press(K.KEY_RETURN)
     checkEqual(panel.selectedFileId, "n2", "Enter 按下「下一則」")
     press(K.KEY_NEXT)
-    checkEqual(scrollY, -845, "焦點在導覽列時 PgDn 同樣捲內文")
+    checkEqual(scrollY, pageDown, "焦點在導覽列時 PgDn 同樣捲內文")
     shiftHeld = true
     press(K.KEY_TAB)
     shiftHeld = false
@@ -4380,6 +4378,66 @@ end)()
     Joypad.Texture.LBumper, Joypad.Texture.RBumper, Joypad.Texture.YButton = nil, nil, nil
     dofile(MEDIA_LUA .. "client/NoticeBoard/NBPanel.lua")
     UNREAD_IDS, READ_MARKS = {}, {}
+end)()
+
+-- ---------------------------------------------------------------------------
+-- 框架 UI.Button 路徑（rev>=14 + CAPABILITIES.controls）：工具列、側欄標頭與導覽列改用框架按鈕。
+-- 上面各段都沒載 Controls.lua，驗的是原生 ISButton 退路；這段載入真的 Controls.lua 驗玩家實際拿到的版本。
+-- ---------------------------------------------------------------------------
+;(function()
+    local UI = MinidoracatUI.v1
+    local savedCaps, savedKeys = {}, {}
+    for key, value in pairs(UI.CAPABILITIES) do savedCaps[key] = value end
+    for key in pairs(UI) do savedKeys[key] = true end
+    local loaded, loadError = pcall(dofile, (string.gsub(MUI_V1, "V1%.lua$", "Widgets/Controls.lua")))
+    check(loaded and UI.CAPABILITIES.controls == true and UI.Button ~= nil,
+        "框架 Controls.lua 在 harness 載得起來：" .. tostring(loadError))
+    if UI.Button then
+        local ICON_FILES = { sidebar = "mui_icon_sidebar.png", settings = "mui_art_settings.png",
+            chevronLeft = "mui_icon_chevron_left.png", chevronDown = "mui_icon_chevron_down.png" }
+        for _, name in pairs(ICON_FILES) do TEXTURE_SIZES["media/ui/MinidoracatUI/" .. name] = { 32, 32 } end
+        NBSkin.reset()
+
+        local panel = NBPanel:new()
+        panel:createChildren()
+        panel:updateLayout()
+        check(panel.frameworkButtons == true and getmetatable(panel.settingsButton) == UI.Button,
+            "框架在：工具列用框架按鈕")
+        checkEqual(panel.sidebarButton.style, "chip", "目錄是 chip")
+        check(panel.sidebarButton:isActive(), "側欄開著：chip 是 active")
+        panel:onSidebarToggle()
+        panel:updateLayout() -- 引擎每幀的 prerender 會跑這一步
+        check(not panel.sidebarButton:isActive(), "側欄收起：chip 取消 active")
+        panel:onSidebarToggle()
+        panel:updateLayout()
+        checkEqual(panel.sidebarButton.icon, "sidebar", "框架按鈕拿 Icons key（以字色染色），不拿貼圖")
+        checkEqual(panel.settingsButton.icon, "settings", "設定按鈕掛 settings")
+        checkEqual(panel.expandAllButton.style, "ghost", "側欄標頭兩顆是 ghost")
+        check(panel.expandAllButton.icon == "chevronDown" and panel.expandAllButton.title == "",
+            "全部展開是純圖示按鈕")
+        checkEqual(panel.collapseAllButton.title, "-", "缺圖示的那顆退成 ASCII 記號")
+        checkEqual(panel.collapseAllButton:getX() + panel.collapseAllButton:getWidth(),
+            panel:sidebarWidth() - 4, "框架按鈕一樣貼側欄右緣")
+        checkEqual(panel.navUnreadButton.style, "primary", "下一則未讀是主要按鈕")
+        checkEqual(panel.width - 6, panel.settingsButton:getX() + panel.settingsButton:getWidth(),
+            "設定貼工具列最右")
+        check(panel.sidebarButton:getX() + panel.sidebarButton:getWidth() + 6 <= panel.langButton:getX(),
+            "左右兩組不重疊")
+
+        -- 手把接手：導覽鈕換成按鍵圖示，放手換回原本的圖示
+        local glyph = { path = "glyph" }
+        panel:setNavGlyph(panel.navPrevButton, glyph)
+        checkEqual(panel.navPrevButton.icon, glyph, "手把接手時顯示按鍵圖示")
+        panel:setNavGlyph(panel.navPrevButton, nil)
+        checkEqual(panel.navPrevButton.icon, "chevronLeft", "放手後換回原本的箭頭")
+
+        for _, name in pairs(ICON_FILES) do TEXTURE_SIZES["media/ui/MinidoracatUI/" .. name] = nil end
+        NBSkin.reset()
+    end
+    for key in pairs(UI.CAPABILITIES) do UI.CAPABILITIES[key] = savedCaps[key] end
+    for key in pairs(UI) do
+        if not savedKeys[key] then UI[key] = nil end
+    end
 end)()
 
 -- ---------------------------------------------------------------------------

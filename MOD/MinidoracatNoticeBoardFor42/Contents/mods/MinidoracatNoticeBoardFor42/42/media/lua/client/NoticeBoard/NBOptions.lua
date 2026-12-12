@@ -188,7 +188,10 @@ local function writeOption(id, rowType, value, persist)
             local line = reader:readLine()
             if line == nil then break end
             local raw = string.match(line, pattern)
-            if raw then stored = tonumber(raw) end
+            -- tickbox 存 tostring(boolean)（PZAPI/ModOptions.lua save），slider/combobox 存數字
+            if raw == "true" then stored = true
+            elseif raw == "false" then stored = false
+            elseif raw then stored = tonumber(raw) end
         end
         reader:close()
         reader = nil
@@ -225,9 +228,18 @@ function NBOptions.setVoiceActor(actor)
     return false
 end
 
+function NBOptions.soundEnabled()
+    return optionValue(NBOptions.SOUND_ENABLED, true) == true
+end
+
+-- 設定視窗的開關：點一下就是確定，直接存並讀回本 MOD 那一行。
+function NBOptions.setSoundEnabled(enabled)
+    return writeOption(NBOptions.SOUND_ENABLED, "tickbox", enabled == true, true)
+end
+
 -- Notification and preview share both mute switches and the same 0..1 gain.
 function NBOptions.soundVolume()
-    if optionValue(NBOptions.SOUND_ENABLED, true) ~= true then
+    if not NBOptions.soundEnabled() then
         return 0
     end
     return NBOptions.volumePercent() / 100
@@ -249,6 +261,23 @@ function NBOptions.showButton()
         readShowButton()
     end
     return showButton
+end
+
+-- 設定視窗的開關：寫 option、存檔並讀回（回傳值＝存檔成功）。不在 apply 路徑上，所以
+-- writeOption 的 ensureLoaded 不會蓋掉別頁剛套用的值。快取照 option 身上的現值更新（同 apply）：
+-- 存檔失敗時 option 可能已改，入口要跟 ModOptions 畫面一致。
+function NBOptions.setShowButton(shown)
+    local saved = writeOption(NBOptions.SHOW_BUTTON, "tickbox", shown ~= false, true)
+    local options = NBOptions._options
+    local option = type(options) == "table" and options:getOption(NBOptions.SHOW_BUTTON) or nil
+    if option ~= nil then
+        showButton = option:getValue() ~= false
+        showButtonRead = true
+    end
+    if NBFloatButton and NBFloatButton.onOptionsApplied then
+        NBFloatButton.onOptionsApplied()
+    end
+    return saved
 end
 
 -- 玩家按「套用」：MainOptions 先把畫面上的值寫回 option（gameOptions:apply，MainOptions.lua:3760），

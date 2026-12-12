@@ -2,12 +2,13 @@
 """NoticeBoard 專屬的檢查：scripts/verify_mod.py 第 19 項會呼叫；單獨跑 `python scripts/verify_local.py`。
 2026-11-26 verify_mod.py 換成家族模板時，從舊副本原樣搬來（門檻與掃描範圍不變）：
 
-  5. 重建範例覆寫警告       — CH/EN 選單必須明示會覆寫 categories.txt；這是動手前唯一警告
   5c. Kahlua 截斷式 %      — 含減法的括號被除數要補 +除數；OP_MOD 向 0 截斷，ring 繞回索引在遊戲內變 nil，標準 Lua 測試攔不住
- 13. Lua 單元測試          — scripts/test_mdparser.lua（MDParser 純模組）與
+ 13. Lua 單元測試          — scripts/test_mdparser.lua（MDParser 純模組）、
                            scripts/test_nbpanel.lua（載入原版 ISRichTextPanel + NBPanel
-                           實跑預檢）。需要 PATH 有 lua；test_nbpanel 另需本機有 PZ
-                           安裝，缺任一者列為 SKIP 而非 PASS
+                           實跑預檢）與 scripts/test_nbwindows.lua（設定窗、管理窗與重建範例
+                           確認框；確認框列出的檔案與 server 寫的同一份清單）。需要 PATH 有 lua；
+                           test_nbpanel 另需本機有 PZ 安裝、test_nbwindows 另需框架 repo，
+                           缺任一者列為 SKIP 而非 PASS
  15. 提示音音檔           — 42/media/sound/MinidoracatNBNotify.wav 與語音提示音
                            MinidoracatNBVoice{CH,EN,JP}{,Stacy,Yui}.wav（面板語音：語系×聲音）過
                            scripts/prep_notify_sound.py 的 verify_notify_sound：未壓縮
@@ -25,7 +26,6 @@
 hook 的 uv run 環境沒有 Pillow：本檔載不到 Pillow 時會改用 `uv run --with pillow` 重跑自己，uv 建不起環境（離線又沒快取）
 時 16、17 才是 SKIP。
 """
-import json
 import os
 import re
 import shutil
@@ -109,35 +109,6 @@ if not MEDIA_DIRS:
     print("找不到 MOD/*/Contents/mods/*/42/media，中止")
     sys.exit(2)
 
-# ---- 5. 重建範例選單明示覆寫 categories.txt ----
-# 缺檔與 JSON 壞掉由 verify_mod.py 的「翻譯鍵集一致」「翻譯 JSON 可解析」報，這裡只看讀得到的 IG_UI.json。
-for m in MEDIA_DIRS:
-    troot = os.path.join(m, "lua", "shared", "Translate")
-    if not os.path.isdir(troot):
-        continue
-    langs = sorted(d for d in os.listdir(troot) if os.path.isdir(os.path.join(troot, d)))
-    example_warning = []
-    for l in langs:
-        n = "IG_UI.json"
-        p = os.path.join(troot, l, n)
-        if not os.path.isfile(p):
-            continue
-        try:
-            with open(p, encoding="utf-8") as fh:
-                data = json.load(fh)
-        except Exception:
-            continue
-        for warning_key in (
-            "IGUI_MinidoracatNB_ExamplesLangCH",
-            "IGUI_MinidoracatNB_ExamplesLangEN",
-        ):
-            warning = data.get(warning_key)
-            if not isinstance(warning, str) or "categories.txt" not in warning:
-                example_warning.append(
-                    f"{l}/{n} 的 {warning_key} 未明示覆寫 categories.txt")
-    fail("重建範例選單明示覆寫 categories.txt", example_warning) if example_warning \
-        else ok("重建範例選單明示覆寫 categories.txt")
-
 # ---- 5c. Kahlua 截斷式 % ----
 # KahluaThread 的 OP_MOD 向 0 截斷（家族 pitfalls.md「Kahlua 的 % 是截斷式模除」），被除數為負時餘數也是負的，
 # ring 繞回的索引在遊戲內變成 nil；標準 Lua 是 floor modulo，測試永遠綠（2026-12-12 搜尋 Shift+Enter 實例）。
@@ -178,11 +149,11 @@ fail("Kahlua 截斷式 %（含減法的被除數要補 +除數 或註記 kahlua-
     else ok("Kahlua 截斷式 %")
 
 # ---- 13. Lua 單元測試 ----
-# 這些測試是 MDParser／NBPanel 唯一的行為防線（luac -p 只驗語法），沒有進閘門就等於
+# 這些測試是 MDParser／NBPanel／設定與管理視窗唯一的行為防線（luac -p 只驗語法），沒有進閘門就等於
 # 下一個人不會跑到。test_nbpanel 依賴本機 PZ 安裝、找不到時自己以退出碼 0 跳過，
 # 所以這裡認輸出開頭的 SKIP 字樣，把「沒跑」列成 SKIP 而不是 PASS。
 lua_bin = shutil.which("lua")
-LUA_TESTS = [t for t in ("scripts/test_mdparser.lua", "scripts/test_nbpanel.lua")
+LUA_TESTS = [t for t in ("scripts/test_mdparser.lua", "scripts/test_nbpanel.lua", "scripts/test_nbwindows.lua")
              if os.path.isfile(os.path.join(REPO, t))]
 if not lua_bin:
     skip("Lua 單元測試", "PATH 沒有 lua")

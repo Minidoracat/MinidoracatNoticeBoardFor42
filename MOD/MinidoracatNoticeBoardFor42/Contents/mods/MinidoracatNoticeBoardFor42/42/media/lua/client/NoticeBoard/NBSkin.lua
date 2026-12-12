@@ -2,7 +2,7 @@
 --
 -- 圓角繪製核心（NinePatchTexture 生命週期、fill/border/dot、直角退回）已上移框架
 -- `MinidoracatUI/V1.lua`（該 repo docs/ARCHITECTURE.md），本檔只剩三件事：
---   1. 色票 COLORS（含本 MOD 自有 token：TAB_*／LINK／UNREAD_*／TOAST_*／ERROR_*／SLIDER_*）
+--   1. 色票 COLORS（含本 MOD 自有 token：TAB_*／LINK／UNREAD_*／TOAST_*／ERROR_*）
 --   2. 轉發 fill/border/dot/fits/reset 到框架 Skin（公開簽章與換皮前逐位相同，
 --      topOnly boolean 直通——框架 shape 參數相容 boolean）
 --   3. 框架不可用時的直角退回（drawRect／drawRectBorder／方點）
@@ -26,7 +26,10 @@ NBSkin = NBSkin or {}
 -- 全 MOD 色票的唯一權威來源（docs/UI_DESIGN.md §0）。r,g,b,a 皆 0-1 浮點。
 -- 值刻意保持字面（不從框架 theme 取）：框架缺席時色票也要在。
 NBSkin.COLORS = {
+    -- 浮鈕等疊在遊戲畫面上的小元件底色（NBFloatButton 共用）
     BG_PANEL = { r = 0, g = 0, b = 0, a = 0.8 },
+    -- 公告視窗本體的底：不透明，整篇文字讀起來不被背後的遊戲畫面干擾（方案 A，2026-12-12）
+    BG_WINDOW = { r = 0, g = 0, b = 0, a = 1.0 },
     BORDER = { r = 0.4, g = 0.4, b = 0.4, a = 1.0 },
     TITLE_TEXT = { r = 1, g = 1, b = 1, a = 1.0 },
     -- 標題列疊色：畫在 BG_PANEL 面板底之上，取代原生 Panel_TitleBar.png（直角條與 r=6 相衝）
@@ -35,9 +38,10 @@ NBSkin.COLORS = {
     TAB_SELECTED_FILL = { r = 1, g = 1, b = 1, a = 0.12 },
     TAB_HOVER_FILL = { r = 1, g = 1, b = 1, a = 0.06 },
     TAB_TEXT_SELECTED = { r = 1, g = 1, b = 1, a = 1.0 },
-    TAB_TEXT_UNSELECTED = { r = 0.7, g = 0.7, b = 0.7, a = 1.0 },
+    -- 已讀公告與分類：比未讀（白）暗一階，一眼分得出哪些還沒看
+    TAB_TEXT_UNSELECTED = { r = 0.62, g = 0.62, b = 0.62, a = 1.0 },
     ACCENT_AMBER = { r = 1, g = 0.85, b = 0.4, a = 1.0 },
-    LINK = { r = 0.45, g = 0.75, b = 1.0, a = 1.0 },
+    LINK = { r = 0.35, g = 0.65, b = 1.0, a = 1.0 },
     -- 與 LINK 的落差刻意拉大：原本 (0.65,0.85,1.0) 只比 LINK 稍亮，玩家看不出游標在連結上
     LINK_HOVER = { r = 0.9, g = 0.97, b = 1.0, a = 1.0 },
     -- 搜尋命中底色：與選中列（TAB_SELECTED_FILL）同屬白色疊層族，畫在字的下面，不改字色——
@@ -50,29 +54,15 @@ NBSkin.COLORS = {
     PLACEHOLDER_TEXT = { r = 0.55, g = 0.55, b = 0.55, a = 1.0 },
     TOAST_BG = { r = 0, g = 0, b = 0, a = 0.85 },
     TOAST_BORDER = { r = 1, g = 0.85, b = 0.4, a = 0.9 },
-    -- 音量滑桿：與 AutoDrive HUD 滑桿同一組（MDAD_HUD.lua:243,267-269,985），家族的音量滑桿長一樣
-    SLIDER_TRACK = { r = 0.22, g = 0.22, b = 0.22, a = 1.0 },
-    SLIDER_FILL = { r = 0.75, g = 0.55, b = 0.20, a = 1.0 },
-    SLIDER_KNOB = { r = 1, g = 1, b = 1, a = 1.0 },
-    SLIDER_BORDER = { r = 0.353, g = 0.353, b = 0.353, a = 0.95 },
-}
-
-local SLIDER_COLORS = {
-    track = NBSkin.COLORS.SLIDER_TRACK,
-    fill = NBSkin.COLORS.SLIDER_FILL,
-    knob = NBSkin.COLORS.SLIDER_KNOB,
-    border = NBSkin.COLORS.SLIDER_BORDER,
 }
 
 -- 載入期綁定：mod.info require= 保證框架的 lua 已全部先執行（見檔頭）。
 -- 版本不合＝當框架不存在處理（走退回），不帶半套狀態運行。
 local FW = nil
-local revision = 0
 do
     local ui = MinidoracatUI and MinidoracatUI.v1
     if ui and ui.API_MAJOR == 1 and ui.API_REVISION >= 1 and ui.Skin then
         FW = ui.Skin
-        revision = ui.API_REVISION
     end
 end
 
@@ -121,12 +111,6 @@ function NBSkin.dot(element, x, y, size, color, outline)
         element:drawRectBorder(x, y, size, size,
             outline.a or 1, outline.r, outline.g, outline.b)
     end
-end
-
--- rev 3 only paints the track/knob; interaction remains the native slider's job.
-function NBSkin.slider(element, x, y, width, height, ratio)
-    return FW and revision >= 3 and type(FW.slider) == "function"
-        and FW.slider(element, x, y, width, height, ratio, SLIDER_COLORS) == true or false
 end
 
 return NBSkin

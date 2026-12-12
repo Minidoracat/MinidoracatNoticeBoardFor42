@@ -39,9 +39,6 @@ local REQUEST_COOLDOWN_MS = 10000
 -- 補推追得上，而惡意 client 交替語系時每 3 秒才換一個 job（舊 job 已被 cancelJob 丟掉，不累積）。
 local LANGUAGE_COOLDOWN_MS = 3000
 local MAINTENANCE_INTERVAL_MS = 1000
-local DEFAULT_POLL_SECONDS = 60
-local MIN_POLL_SECONDS = 10
-local MAX_POLL_SECONDS = 3600
 local MAX_PLAYERS_PER_TICK = 4
 local MAX_MESSAGES_PER_TICK = 32
 local MAX_MESSAGES_PER_PLAYER_PER_TICK = 8
@@ -79,33 +76,10 @@ Edit this file to publish your own notice.
 -- 出貨版本，而分類宣告是範例公告能被掃描到的前提。UI 的兩個選項都會明說這一點。
 local EXAMPLE_PACK_DIR = "media" .. getFileSeparator() .. "NoticeBoardExamplePack"
 
--- 生成選單只有這兩個語系（CH＝繁體中文、EN＝English）：範例文字是人手寫的，
--- 只有這兩份資源存在。**精確比對、不走 Core.LANGS**——那份白名單有 29 個語系，
--- 拿它驗會讓 client 送 JP 進來後在預讀階段才失敗（零寫入但白吃一次冷卻）。
-local EXAMPLE_PACK_LANGS = {
-    CH = true,
-    EN = true,
-}
-
--- **固定 manifest**，不列舉磁碟也不列舉資源目錄。路徑一律以 "/" 書寫，落地前才換成
--- 平台分隔符——log 要印的是這份穩定的相對路徑，不是含平台分隔符的絕對路徑。
---
--- 兩張表的順序就是**寫入順序**，而寫入順序本身是安全設計：選定語系的三份公告先落地，
--- categories.txt 次之，README.txt 最後。中途失敗（磁碟滿／權限）時最不該先毀的就是
--- categories.txt——它壞掉會讓已宣告分類底下的公告整批掃不到，比少一份範例嚴重得多。
-local EXAMPLE_PACK_LANG_FILES = {
-    "10_welcome.txt",
-    "10_news/20_markdown_showcase.txt",
-    "20_rules/30_server_rules.only.txt",
-}
-local EXAMPLE_PACK_COMMON_FILES = {
-    "categories.txt",
-    "README.txt",
-}
-
--- ack 的 count 是 wire contract（client 端只接受這個精確值）。寫成算式而不是字面 5，
--- 是為了讓「manifest 加一份檔卻忘了改 client 的期望值」在測試裡紅掉而不是靜默半殘。
-local EXAMPLE_PACK_FILE_COUNT = #EXAMPLE_PACK_LANG_FILES + #EXAMPLE_PACK_COMMON_FILES
+-- 語系白名單、受管檔案清單與寫入順序都在 NBCore（client 的確認框列同一份，見那段註解）。
+-- log 印的是 manifest 的 "/" 相對路徑，不是含平台分隔符的絕對路徑。
+local EXAMPLE_PACK_LANGS = Core.EXAMPLE_PACK_LANGS
+local EXAMPLE_PACK_FILE_COUNT = Core.EXAMPLE_PACK_FILE_COUNT
 
 local function newState()
     return {
@@ -228,16 +202,7 @@ end
 
 local function pollIntervalMs()
     local options = getSandboxOptions()
-    local seconds = options and tonumber(rawget(options, "PollIntervalSeconds")) or nil
-    if not seconds or seconds ~= math.floor(seconds) then
-        seconds = DEFAULT_POLL_SECONDS
-    end
-    if seconds < MIN_POLL_SECONDS then
-        seconds = MIN_POLL_SECONDS
-    elseif seconds > MAX_POLL_SECONDS then
-        seconds = MAX_POLL_SECONDS
-    end
-    return seconds * 1000
+    return Core.pollIntervalSeconds(options and rawget(options, "PollIntervalSeconds")) * 1000
 end
 
 local function closeReader(reader)
@@ -555,19 +520,9 @@ local function nativeRelativePath(relative)
 end
 
 -- 這一次要覆寫的 5 個受管相對路徑，**依寫入順序**（選定語系三份 -> categories.txt ->
--- README.txt，理由見 EXAMPLE_PACK_LANG_FILES 上方）。language 由呼叫端以
--- EXAMPLE_PACK_LANGS 精確驗過，所以直接串進路徑是安全的（不可能是 ".." 之類的值）。
-local function examplePackManifest(language)
-    local files = {}
-    local index
-    for index = 1, #EXAMPLE_PACK_LANG_FILES do
-        files[index] = language .. "/" .. EXAMPLE_PACK_LANG_FILES[index]
-    end
-    for index = 1, #EXAMPLE_PACK_COMMON_FILES do
-        files[#files + 1] = EXAMPLE_PACK_COMMON_FILES[index]
-    end
-    return files
-end
+-- README.txt，理由見 NBCore.examplePackFiles 上方）。language 由呼叫端以
+-- EXAMPLE_PACK_LANGS 精確驗過，NBCore 對白名單外的值也只回 nil。
+local examplePackManifest = Core.examplePackFiles
 
 -- 範例包落地。回傳失敗的相對路徑，或 nil 代表 5 份全部寫成功——**只有全成功一種成功**，
 -- 所以不必回檔數：那個數字恆為 EXAMPLE_PACK_FILE_COUNT，而中途失敗時「已寫幾份」只對

@@ -60,17 +60,14 @@ local EXAMPLES_RESULT_KINDS = {
     cooldown = true,
     forbidden = true,
 }
--- 受管檔數是 wire contract（server 端 EXAMPLE_PACK_FILE_COUNT）。一次生成寫的是
--- 共用兩份（categories.txt、README.txt）加選定語系三份，恰好 5 份；只有「5 份全成功」
+-- 受管檔數是 wire contract（與 server 同一份 NBCore.EXAMPLE_PACK_FILE_COUNT）。一次生成寫的是
+-- 共用兩份（categories.txt、README.txt）加選定語系三份；只有「全部成功」
 -- 才能回 success，其他數字代表不完整或版本不相容，不可拿來告訴 admin「範例已生成」。
-local EXAMPLES_EXPECTED_COUNT = 5
--- 生成選單的語系白名單，與 server 的 EXAMPLE_PACK_LANGS 同一份契約。
+local EXAMPLES_EXPECTED_COUNT = Core.EXAMPLE_PACK_FILE_COUNT
+-- 生成選單的語系白名單，與 server 同一份 NBCore.EXAMPLE_PACK_LANGS。
 -- **不走 Core.LANGS**：那份有 29 個語系，而範例文字只有這兩份資源存在，
 -- 拿它驗會讓面板送得出 server 一定拒收的值（白吃一次來回）。
-local EXAMPLE_PACK_LANGS = {
-    CH = true,
-    EN = true,
-}
+local EXAMPLE_PACK_LANGS = Core.EXAMPLE_PACK_LANGS
 -- 語音語系的資產白名單。與公告語系**完全獨立**：玩家可能看中文公告但想聽英文語音，
 -- 所以這一欄不參與 register、不碰網路，也不看公告語系偏好。
 -- 語音只有這三種語言（每種語言各有 Stacy／Yui／經典三個聲音）；資產對應（含 CN 併到 CH、

@@ -653,4 +653,61 @@ function NBCore.sanitizeName(name, ...)
     return string.sub(sanitized, 1, endIndex) .. "~"
 end
 
+-- 公告輪詢秒數（沙盒 PollIntervalSeconds）：server 照這個排輪詢，管理視窗照這個寫說明，同一份夾限。
+-- 非整數或缺值退 60，夾在 10..3600。
+function NBCore.pollIntervalSeconds(raw)
+    local seconds = tonumber(raw)
+    if not seconds or seconds ~= math.floor(seconds) then
+        return 60
+    end
+    return math.max(10, math.min(3600, seconds))
+end
+
+-- ---------------------------------------------------------------------------
+-- 重建範例的受管檔案：server 照這份寫、client 的確認框照這份列，同一個來源。
+-- ---------------------------------------------------------------------------
+
+-- 範例只有這兩個語系（CH＝繁體中文、EN＝English）：範例文字是人手寫的，只有這兩份資源存在。
+-- **精確比對、不走 NBCore.LANGS**——那份白名單有 29 個語系，拿它驗會讓 client 送 JP 進來後
+-- 在預讀階段才失敗（零寫入但白吃一次冷卻）。
+NBCore.EXAMPLE_PACK_LANGS = {
+    CH = true,
+    EN = true,
+}
+
+-- **固定 manifest**，不列舉磁碟也不列舉資源目錄。路徑一律以 "/" 書寫，落地前才換成平台分隔符。
+-- 兩張表的順序就是**寫入順序**，而寫入順序本身是安全設計：選定語系的三份公告先落地，
+-- categories.txt 次之，README.txt 最後。中途失敗（磁碟滿／權限）時最不該先毀的就是
+-- categories.txt——它壞掉會讓已宣告分類底下的公告整批掃不到，比少一份範例嚴重得多。
+local EXAMPLE_PACK_LANG_FILES = {
+    "10_welcome.txt",
+    "10_news/20_markdown_showcase.txt",
+    "20_rules/30_server_rules.only.txt",
+}
+local EXAMPLE_PACK_COMMON_FILES = {
+    "categories.txt",
+    "README.txt",
+}
+
+-- ack 的 count 是 wire contract（client 只接受這個精確值）。寫成算式而不是字面 5，
+-- manifest 加檔時 server 回的數字與 client 的期望值一起變。
+NBCore.EXAMPLE_PACK_FILE_COUNT = #EXAMPLE_PACK_LANG_FILES + #EXAMPLE_PACK_COMMON_FILES
+
+-- 這一次要覆寫的受管相對路徑，**依寫入順序**。語系不在 EXAMPLE_PACK_LANGS 回 nil：
+-- language 會直接串進路徑，白名單外的值（例如 ".."）一律不產生路徑。
+function NBCore.examplePackFiles(language)
+    if type(language) ~= "string" or rawget(NBCore.EXAMPLE_PACK_LANGS, language) ~= true then
+        return nil
+    end
+    local files = {}
+    local index
+    for index = 1, #EXAMPLE_PACK_LANG_FILES do
+        files[index] = language .. "/" .. EXAMPLE_PACK_LANG_FILES[index]
+    end
+    for index = 1, #EXAMPLE_PACK_COMMON_FILES do
+        files[#files + 1] = EXAMPLE_PACK_COMMON_FILES[index]
+    end
+    return files
+end
+
 return NBCore
