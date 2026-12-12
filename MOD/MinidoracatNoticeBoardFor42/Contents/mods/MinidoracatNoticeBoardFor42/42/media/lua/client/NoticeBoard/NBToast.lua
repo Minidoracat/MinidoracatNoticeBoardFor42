@@ -5,7 +5,7 @@
 -- ——本 MOD 與其他家族 MOD 同時通知不會互相重疊。本檔只剩：
 --   1. 保留 `NBToast.show(message)` 既有簽章（12 個呼叫端不動）；message 也可以是幾段字串的陣列
 --   2. 帶上本 MOD 的 title（面板標題）與色票（TOAST_BG/TOAST_BORDER/TITLE_TEXT）
---   3. 框架有 toastAvoid（rev 12）時登記避開公告欄的標題列＋工具列
+--   3. 框架有 toastAvoid（rev 12）時登記避開公告欄的標題列、工具列與內文上方的帶狀列
 --
 -- 【退回】框架 Toast 能力缺席（CAPABILITIES.toast ~= true）時 show 靜默 no-op
 -- 回 nil——通知是輔助回饋，面板本體與浮鈕紅點不受影響；不自帶降級實作。
@@ -32,14 +32,15 @@ local function frameworkToast()
 end
 local FW = frameworkToast()
 
--- 通知堆疊避開公告欄的標題列與工具列（面板拉大或移到右上角時，Toast 不蓋住關閉鈕與工具列）。
+-- 通知堆疊避開公告欄的標題列、工具列，以及內文上方的麵包屑／搜尋列／更新列（面板拉大或移到右上角時，
+-- Toast 不蓋住關閉鈕、工具列、清除搜尋與「從頭閱讀」——公告更新通知正好在更新列出現時跳出來）。
 -- 每幀可能被呼叫：只回數字、不配置；面板不在、關著或收合時回 nil＝不避開。
 local function panelToolbarRect()
     local panel = NBPanel and NBPanel.instance
     if not panel or not panel:getIsVisible() or panel.isCollapsed or not panel.contentY then
         return nil
     end
-    return panel:getAbsoluteX(), panel:getAbsoluteY(), panel:getWidth(), panel.contentY
+    return panel:getAbsoluteX(), panel:getAbsoluteY(), panel:getWidth(), panel.contentY + panel:bodyTopHeight()
 end
 do
     local ui = MinidoracatUI and MinidoracatUI.v1

@@ -1807,13 +1807,18 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     check(avoidFn ~= nil, "NBToast 向框架登記避開公告欄")
     if avoidFn then
         local savedInstance = NBPanel.instance
+        local topStrips = 0
         local fake = { isCollapsed = false, contentY = 50,
             getIsVisible = function() return true end,
             getAbsoluteX = function() return 10 end, getAbsoluteY = function() return 20 end,
-            getWidth = function() return 800 end }
+            getWidth = function() return 800 end,
+            bodyTopHeight = function() return topStrips end }
         NBPanel.instance = fake
         local ax, ay, aw, ah = avoidFn()
         check(ax == 10 and ay == 20 and aw == 800 and ah == 50, "面板展開時避開標題列＋工具列")
+        topStrips = 64 -- 麵包屑＋更新列：「從頭閱讀」在這一帶，公告更新通知不能蓋住它
+        ax, ay, aw, ah = avoidFn()
+        check(ah == 50 + 64, "內文上方有更新列／搜尋列時一起避開")
         fake.isCollapsed = true
         check(avoidFn() == nil, "收合時不避")
         fake.isCollapsed = false
