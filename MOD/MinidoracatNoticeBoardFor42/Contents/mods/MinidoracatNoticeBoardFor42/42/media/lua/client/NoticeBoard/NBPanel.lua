@@ -168,6 +168,7 @@ local KEY_UP = 200
 local KEY_LEFT = 203
 local KEY_RIGHT = 205
 local KEY_DOWN = 208
+local KEY_TAB = 15
 -- 側欄搜尋列：輸入框與工具列按鈕同高（toolbarHeight - 2），四周留 SEARCH_PAD，放大鏡與輸入框之間
 -- SEARCH_ICON_GAP。側欄標頭那行（未讀數／符合幾則）上下至少留 SEARCH_STATUS_PAD。
 local SEARCH_PAD = 4
@@ -1675,6 +1676,18 @@ function NBPanel:openedMenu()
     return first and first.target == self and menu or nil
 end
 
+-- 面板要藏了：共用選單上的 origin 不留著（ISContextMenu.get 不清它；之後滑鼠關掉世界右鍵選單時
+-- closeAll 會把手把丟回看不見的面板，ISContextMenu.lua:268-292）。close＝連還開著的選單一起關。
+function NBPanel:dropMenu(close)
+    local menu = close and self:openedMenu()
+    if menu then
+        menu:closeAll()
+    end
+    if self.nbMenu and self.nbMenu.origin == self then
+        self.nbMenu.origin = nil
+    end
+end
+
 -- 框架 Focus 的 root 疊層：Esc 先關這個面板開的選單，焦點框與面板留著（Focus.lua escapeOverlay）
 function NBPanel:onEscape()
     local menu = self:openedMenu()
@@ -2401,7 +2414,7 @@ function NBPanel:isCategoryExpanded(key)
     return self.expandedCategories[key] ~= false
 end
 
--- 搜尋中的展開／收合只寫 searchCollapsed：清除搜尋後玩家原本的展開狀態原樣回來；
+-- 搜尋中與只看未讀時的展開／收合只寫 searchCollapsed：清除搜尋、關掉篩選後玩家原本的展開狀態原樣回來；
 -- 換關鍵字時那張表清空（setSearchQuery），新的命中一律攤開，不藏在上一輪收起來的分類裡。
 function NBPanel:setCategoryExpanded(key, expanded)
     if self:isFilteredView() then
@@ -3075,7 +3088,6 @@ function NBPanel:drawUnreadSummary()
     if not cache or cache.count ~= count or cache.width ~= available then
         cache = {
             count = count,
-            searching = true,
             width = available,
             fit = truncateToWidth(getText("IGUI_MinidoracatNB_SearchMatchCount", tostring(count)),
                 UIFont.NewSmall, available),
@@ -3274,7 +3286,14 @@ end
 
 if Focus then
     function NBPanel:keyboardTargets() return self.focusTargets end
-    function NBPanel:onKeyPress(key) Focus.onKeyPress(self, key) end
+    -- 框架先處理 Tab 才問 onFocusKey（Focus.lua handle）：選單開著時先關，免得焦點走了、選單還留著
+    function NBPanel:onKeyPress(key)
+        local menu = key == KEY_TAB and self:openedMenu()
+        if menu then
+            menu:closeAll()
+        end
+        Focus.onKeyPress(self, key)
+    end
     function NBPanel:onKeyRepeat(key) Focus.onKeyRepeat(self, key) end
     function NBPanel:onKeyRelease(key) Focus.onKeyRelease(self, key) end
     function NBPanel:isKeyConsumed(key) return Focus.isKeyConsumed(self, key) end
@@ -3288,10 +3307,10 @@ if Focus then
     function NBPanel:onFocusShoulder(delta) self:stepFile(delta) end
 
     -- Y＝下一則未讀；其餘交給 Focus：A 開啟或展開收合、B 關閉、LB／RB 走 onFocusShoulder。
-    -- 收合時 Focus 一個鍵都不處理（Focus.lua:1101），所以自己攔：B 把手把還給角色，其餘不動——
-    -- 看不見的面板不能被 Y 一則一則標成已讀。
+    -- 收合或隱藏時 Focus 一個鍵都不處理（Focus.lua:1114），所以自己攔：B 把手把還給角色，其餘不動——
+    -- 看不見的面板不能被 Y 一則一則標成已讀。隱藏：別的 MOD 或選單的 origin 把焦點丟回來時。
     function NBPanel:onJoypadDown(button, joypadData)
-        if self.isCollapsed then
+        if self.isCollapsed or not self:getIsVisible() then
             if button == Joypad.BButton then
                 self:releaseFocusInput()
                 -- 焦點是別的視窗關掉時還回來的：框架沒記到是誰拿的，releaseJoypad 不會放
@@ -3828,6 +3847,8 @@ function NBPanel:update()
         if not self.searchFocusReleased then
             NBPanel.stopVoicePreview()
             self:releaseSearchFocus()
+            -- 只拿掉 origin、不關選單：沒釘選的面板在游標移到選單上時會收合，選單要留著能選
+            self:dropMenu(false)
             self:releaseFocusInput()
             NBPanel.closeChildWindows()
             self.searchFocusReleased = true
@@ -3864,6 +3885,8 @@ function NBPanel:setVisible(visible)
     else
         NBPanel.stopVoicePreview()
         self:releaseSearchFocus()
+        -- 先關選單：closeAll 把手把還給面板，releaseJoypad 才還得回原本的持有者
+        self:dropMenu(true)
         self:releaseFocusInput()
         NBPanel.closeChildWindows()
         -- 關面板時「只看未讀」重新整理：這次讀過的，下次打開才離開清單（讀到一半清單不跳）

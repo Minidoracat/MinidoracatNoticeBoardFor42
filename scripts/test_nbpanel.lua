@@ -456,7 +456,7 @@ local function newContextMenu(playerIndex, x, y)
     menu.closeAll = function(self)
         self.visible = false
         local joypadData = rawget(_G, "getJoypadData")
-        if self.origin and joypadData and joypadData(self.playerIndex) then
+        if joypadData and joypadData(self.playerIndex) then
             setJoypadFocus(self.playerIndex, self.origin)
         end
     end
@@ -4667,6 +4667,11 @@ end)()
     press(K.KEY_RETURN)
     check(not menu:getIsVisible() and chosen == "CH", "下鍵＋Enter 選了第二項（CH）")
     checkEqual(Focus.focused(), panel.langButton, "選完焦點留在「語言」")
+    press(K.KEY_RETURN)
+    menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    press(K.KEY_TAB)
+    check(not menu:getIsVisible() and Focus.focused() == panel.unreadFilterButton,
+        "選單開著時 Tab：選單關掉、焦點照常走到下一個目標（只看未讀）")
     Focus.clear(panel)
     panel.langButton.onclick(panel.langButton.target, panel.langButton)
     menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
@@ -4723,6 +4728,14 @@ end)()
         "手把 A 開的語言選單接手手把、停在第一項")
     menu:onJoypadDown(Joypad.AButton)
     checkEqual(joypad.focus, panel, "選單關掉後手把回到面板")
+    -- 面板關掉：還開著的選單一起關，共用選單上的 origin 不留著（之後滑鼠關掉世界右鍵選單時
+    -- closeAll 會把手把丟回看不見的面板）
+    panel:onJoypadDown(Joypad.AButton, joypad)
+    menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    check(menu:getIsVisible() and joypad.focus == menu, "前提：手把 A 再開一次語言選單")
+    panel:setVisible(false)
+    check(not menu:getIsVisible() and menu.origin == nil and joypad.focus ~= panel and joypad.focus ~= menu,
+        "關面板：選單一起關、origin 拿掉，手把不留在面板或選單上")
     NBClient.getLanguagePreference, NBClient.setLanguagePreference = savedLanguage[1], savedLanguage[2]
     NBReader.getLanguages, NBToast.show = savedLanguage[3], savedLanguage[4]
     Focus.clear(panel)
@@ -4768,6 +4781,14 @@ end)()
     panel:onJoypadDown(Joypad.BButton, joypad)
     checkEqual(joypad.focus, nil, "收合中 B 把手把還給角色")
     panel.isCollapsed = false
+    -- 隱藏的面板被丟回手把焦點（別的 MOD 的選單 origin 之類）：一樣自己攔
+    panel.getIsVisible = function() return false end
+    joypad.focus = panel
+    panel:onJoypadDown(Joypad.YButton, joypad)
+    check(panel.selectedFileId == "o1" and UNREAD_IDS.n2 == true, "隱藏時 Y 不換公告、不標已讀")
+    panel:onJoypadDown(Joypad.BButton, joypad)
+    checkEqual(joypad.focus, nil, "隱藏時 B 把手把還給角色")
+    panel.getIsVisible = nil
 
     -- 還原：拿掉 Focus 與手把模擬，面板回到沒有鍵盤導覽的綁定
     Focus.clear()
