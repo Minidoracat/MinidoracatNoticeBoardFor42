@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "모두 접기",
   "IGUI_MinidoracatNB_UnreadCount": "읽지 않음 %1개",
   "IGUI_MinidoracatNB_UnreadNone": "읽지 않은 공지가 없습니다",
+  "IGUI_MinidoracatNB_UnreadOnly": "읽지 않은 공지만 보기",
   "IGUI_MinidoracatNB_PrevNotice": "이전 공지",
   "IGUI_MinidoracatNB_NextNotice": "다음 공지",
   "IGUI_MinidoracatNB_NextUnread": "다음 읽지 않은 공지 (%1)",

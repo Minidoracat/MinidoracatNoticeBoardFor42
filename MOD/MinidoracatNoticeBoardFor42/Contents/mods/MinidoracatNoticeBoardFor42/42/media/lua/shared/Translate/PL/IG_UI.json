@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Zwiń wszystko",
   "IGUI_MinidoracatNB_UnreadCount": "Nieprzeczytane: %1",
   "IGUI_MinidoracatNB_UnreadNone": "Brak nieprzeczytanych ogłoszeń",
+  "IGUI_MinidoracatNB_UnreadOnly": "Pokaż tylko nieprzeczytane",
   "IGUI_MinidoracatNB_PrevNotice": "Poprzednie ogłoszenie",
   "IGUI_MinidoracatNB_NextNotice": "Następne ogłoszenie",
   "IGUI_MinidoracatNB_NextUnread": "Następne nieprzeczytane (%1)",

@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Tout réduire",
   "IGUI_MinidoracatNB_UnreadCount": "Non lues : %1",
   "IGUI_MinidoracatNB_UnreadNone": "Aucune annonce non lue",
+  "IGUI_MinidoracatNB_UnreadOnly": "Afficher seulement les non lues",
   "IGUI_MinidoracatNB_PrevNotice": "Annonce précédente",
   "IGUI_MinidoracatNB_NextNotice": "Annonce suivante",
   "IGUI_MinidoracatNB_NextUnread": "Non lue suivante (%1)",

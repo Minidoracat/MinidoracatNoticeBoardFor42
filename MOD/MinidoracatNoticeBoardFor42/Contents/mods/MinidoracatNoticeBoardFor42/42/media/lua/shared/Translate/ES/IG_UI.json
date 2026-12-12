@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Contraer todo",
   "IGUI_MinidoracatNB_UnreadCount": "Sin leer: %1",
   "IGUI_MinidoracatNB_UnreadNone": "No hay avisos sin leer",
+  "IGUI_MinidoracatNB_UnreadOnly": "Mostrar solo sin leer",
   "IGUI_MinidoracatNB_PrevNotice": "Aviso anterior",
   "IGUI_MinidoracatNB_NextNotice": "Aviso siguiente",
   "IGUI_MinidoracatNB_NextUnread": "Siguiente sin leer (%1)",

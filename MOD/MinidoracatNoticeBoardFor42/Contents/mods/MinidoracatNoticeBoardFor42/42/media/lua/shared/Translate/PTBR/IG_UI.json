@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Recolher tudo",
   "IGUI_MinidoracatNB_UnreadCount": "Não lidos: %1",
   "IGUI_MinidoracatNB_UnreadNone": "Nenhum aviso não lido",
+  "IGUI_MinidoracatNB_UnreadOnly": "Mostrar apenas não lidos",
   "IGUI_MinidoracatNB_PrevNotice": "Aviso anterior",
   "IGUI_MinidoracatNB_NextNotice": "Próximo aviso",
   "IGUI_MinidoracatNB_NextUnread": "Próximo não lido (%1)",

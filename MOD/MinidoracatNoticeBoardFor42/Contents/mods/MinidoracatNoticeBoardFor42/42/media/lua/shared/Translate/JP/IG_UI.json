@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "すべて折りたたむ",
   "IGUI_MinidoracatNB_UnreadCount": "未読 %1 件",
   "IGUI_MinidoracatNB_UnreadNone": "未読のお知らせはありません",
+  "IGUI_MinidoracatNB_UnreadOnly": "未読のお知らせだけ表示",
   "IGUI_MinidoracatNB_PrevNotice": "前のお知らせ",
   "IGUI_MinidoracatNB_NextNotice": "次のお知らせ",
   "IGUI_MinidoracatNB_NextUnread": "次の未読 (%1)",

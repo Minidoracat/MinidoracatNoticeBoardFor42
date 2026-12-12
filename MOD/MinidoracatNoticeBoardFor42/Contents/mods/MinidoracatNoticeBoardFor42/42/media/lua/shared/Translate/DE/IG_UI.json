@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Alle zuklappen",
   "IGUI_MinidoracatNB_UnreadCount": "Ungelesen: %1",
   "IGUI_MinidoracatNB_UnreadNone": "Keine ungelesenen Mitteilungen",
+  "IGUI_MinidoracatNB_UnreadOnly": "Nur ungelesene anzeigen",
   "IGUI_MinidoracatNB_PrevNotice": "Vorherige Mitteilung",
   "IGUI_MinidoracatNB_NextNotice": "Nächste Mitteilung",
   "IGUI_MinidoracatNB_NextUnread": "Nächste ungelesene (%1)",

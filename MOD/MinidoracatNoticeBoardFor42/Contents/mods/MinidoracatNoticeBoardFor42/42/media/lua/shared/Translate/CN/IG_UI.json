@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "全部收起",
   "IGUI_MinidoracatNB_UnreadCount": "未读 %1 篇",
   "IGUI_MinidoracatNB_UnreadNone": "没有未读公告",
+  "IGUI_MinidoracatNB_UnreadOnly": "只看未读公告",
   "IGUI_MinidoracatNB_PrevNotice": "上一篇",
   "IGUI_MinidoracatNB_NextNotice": "下一篇",
   "IGUI_MinidoracatNB_NextUnread": "下一篇未读 (%1)",

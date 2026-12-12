@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Tümünü daralt",
   "IGUI_MinidoracatNB_UnreadCount": "Okunmamış: %1",
   "IGUI_MinidoracatNB_UnreadNone": "Okunmamış duyuru yok",
+  "IGUI_MinidoracatNB_UnreadOnly": "Yalnızca okunmamışları göster",
   "IGUI_MinidoracatNB_PrevNotice": "Önceki duyuru",
   "IGUI_MinidoracatNB_NextNotice": "Sonraki duyuru",
   "IGUI_MinidoracatNB_NextUnread": "Sonraki okunmamış (%1)",

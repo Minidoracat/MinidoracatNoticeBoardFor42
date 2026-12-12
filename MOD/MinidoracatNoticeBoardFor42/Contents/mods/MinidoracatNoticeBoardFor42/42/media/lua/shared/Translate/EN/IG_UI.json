@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Collapse all",
   "IGUI_MinidoracatNB_UnreadCount": "Unread: %1",
   "IGUI_MinidoracatNB_UnreadNone": "No unread notices",
+  "IGUI_MinidoracatNB_UnreadOnly": "Show unread notices only",
   "IGUI_MinidoracatNB_PrevNotice": "Previous notice",
   "IGUI_MinidoracatNB_NextNotice": "Next notice",
   "IGUI_MinidoracatNB_NextUnread": "Next unread (%1)",

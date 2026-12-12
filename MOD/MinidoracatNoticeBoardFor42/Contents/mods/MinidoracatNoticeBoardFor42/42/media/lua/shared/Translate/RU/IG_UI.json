@@ -29,6 +29,7 @@
   "IGUI_MinidoracatNB_CollapseAll": "Свернуть все",
   "IGUI_MinidoracatNB_UnreadCount": "Непрочитанных: %1",
   "IGUI_MinidoracatNB_UnreadNone": "Непрочитанных объявлений нет",
+  "IGUI_MinidoracatNB_UnreadOnly": "Показывать только непрочитанные",
   "IGUI_MinidoracatNB_PrevNotice": "Предыдущее объявление",
   "IGUI_MinidoracatNB_NextNotice": "Следующее объявление",
   "IGUI_MinidoracatNB_NextUnread": "Следующее непрочитанное (%1)",

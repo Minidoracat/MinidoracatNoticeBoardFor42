@@ -161,6 +161,13 @@ local BREADCRUMB_SEPARATOR = " > "
 -- LWJGL 鍵碼（同 KEY_ESCAPE 的寫法：檔案載入時不依賴 Keyboard 全域）
 local KEY_PRIOR = 201
 local KEY_NEXT = 209
+local KEY_RETURN = 28
+local KEY_SPACE = 57
+local KEY_NUMPADENTER = 156
+local KEY_UP = 200
+local KEY_LEFT = 203
+local KEY_RIGHT = 205
+local KEY_DOWN = 208
 -- 側欄搜尋列：輸入框與工具列按鈕同高（toolbarHeight - 2），四周留 SEARCH_PAD，放大鏡與輸入框之間
 -- SEARCH_ICON_GAP。側欄標頭那行（未讀數／符合幾則）上下至少留 SEARCH_STATUS_PAD。
 local SEARCH_PAD = 4
@@ -1125,6 +1132,34 @@ local function focusPageKey(control, key)
 end
 NBDocTree.onFocusKey = focusPageKey
 
+-- 「語言」鈕的鍵盤：原版右鍵選單只吃手把（ISContextMenu.lua:108-260）。這顆按鈕開的選單還開著時，
+-- 上下鍵與 Enter 轉成選單的手把操作；左右鍵吃掉（焦點不換到別顆鈕、留下沒人管的選單），Esc 由
+-- NBPanel:onEscape 關。選單關著時同工具列其他按鈕（PgUp／PgDn 捲內文）。
+local function menuFocusKey(button, key)
+    local menu = button.target:openedMenu()
+    if not menu then
+        return focusPageKey(button, key)
+    end
+    -- 照引擎呼叫手把方法的參數形狀傳（joypadData 沒有＝nil）
+    if key == KEY_UP then
+        menu:onJoypadDirUp(nil)
+    elseif key == KEY_DOWN then
+        menu:onJoypadDirDown(nil)
+    elseif key == KEY_RETURN or key == KEY_NUMPADENTER or key == KEY_SPACE then
+        if (menu.mouseOver or 0) > 0 then
+            menu:onJoypadDown(Joypad.AButton, nil)
+        end
+    elseif key ~= KEY_LEFT and key ~= KEY_RIGHT then
+        return false
+    end
+    return true
+end
+
+-- 「只看未讀」chip 的焦點說明：標題只寫未讀數，按下去做什麼寫在 tooltip
+local function unreadFilterLabel(button)
+    return button.tooltip
+end
+
 local function hasAdminAccess()
     local ok, accessLevel = pcall(function()
         return getAccessLevel()
@@ -1263,7 +1298,8 @@ function NBPanel:createChildren()
     -- （ISTextEntryBox.lua:101-127），外觀與工具列的原生按鈕同一套，框架缺席也能用。
     -- 幾何由 updateLayout 管（同文件樹）；這裡只決定列高與左側放大鏡（缺圖示退成文字標籤）的寬。
     self.searchRowHeight = self.toolbarHeight - 2 + SEARCH_PAD * 2
-    -- 側欄標頭（搜尋列與文件樹之間）：左邊未讀數（搜尋中改寫符合幾則），右邊全部展開／收合兩顆圖示鈕，
+    -- 側欄標頭（搜尋列與文件樹之間）：左邊「只看未讀」chip（標題是未讀數；搜尋中改寫符合幾則），
+    -- 右邊全部展開／收合兩顆圖示鈕，
     -- 隨側欄隱藏。兩顆借用文件樹分類列同一組 chevron：向下＝展開、向右＝收合；缺圖示退成同一組 ASCII 記號。
     self.sidebarHeaderHeight = math.max(
         getTextManager():getFontHeight(UIFont.NewSmall) + SEARCH_STATUS_PAD * 2, buttonHeight)
@@ -1271,6 +1307,11 @@ function NBPanel:createChildren()
         "IGUI_MinidoracatNB_ExpandAll", NBPanel.onExpandAllCategories, "ghost", buttonHeight)
     self.collapseAllButton = makeIconButton("chevronRight", TREE_MARKER_EXPANDED,
         "IGUI_MinidoracatNB_CollapseAll", NBPanel.onCollapseAllCategories, "ghost", buttonHeight)
+    -- 標題、寬度、啟用與 active 由 refreshUnreadFilter 管；原生退路沒有 active，改底色
+    self.unreadFilterButton = makeButton(SEARCH_PAD, 0, nil, buttonHeight, "", nil,
+        NBPanel.onUnreadFilterToggle, "chip")
+    self.unreadFilterButton:setTooltip(getText("IGUI_MinidoracatNB_UnreadOnly"))
+    self.unreadFilterButton.nbIdleBackground = self.unreadFilterButton.backgroundColor
     self.searchLabel = getText("IGUI_MinidoracatNB_SearchLabel")
     self.searchIconAvailable = Icons ~= nil and Icons.get("search") ~= nil
     if self.searchIconAvailable then
@@ -1318,8 +1359,8 @@ function NBPanel:createChildren()
     self.navUnreadButton = makeButton(0, 0, nil, self.navHeight - 2, "", "bell",
         NBPanel.nextUnread, "primary")
 
-    -- 內文頂部帶狀區的按鈕（幾何見 layoutBodyStrip）。不放進鍵盤／手把焦點順序：使用者核准的順序
-    -- 只有文件樹＋導覽三鈕（主代理裁定 2026-12-12）。搜尋列：上一筆／下一筆（框架沒有 chevronUp，
+    -- 內文頂部帶狀區的按鈕（幾何見 layoutBodyStrip）。不放進鍵盤／手把焦點順序（主代理裁定 2026-12-12；
+    -- 使用者同日只把工具列四顆加進去）。搜尋列：上一筆／下一筆（框架沒有 chevronUp，
     -- 用左右箭頭、名稱在 tooltip）與清除搜尋；更新列：從頭閱讀。
     self.stripRowHeight = buttonHeight + STRIP_PAD * 2
     self.updateRowHeight = buttonHeight + STRIP_PAD * 4
@@ -1361,14 +1402,29 @@ function NBPanel:createChildren()
 
     if Focus then
         -- keyboardTargets 每幀被 Focus.render 呼叫，回的就是這同一張表（不配置）。
+        -- 工具列與「只看未讀」排在導覽列之後：第一下 Tab 與手把接手仍落在文件樹；手把在樹頂再往上
+        -- （Focus.step 環狀）先到「只看未讀」、再到工具列。純手把玩家只能從工具列改語言與語音。
+        local toolbar = { self.sidebarButton, self.langButton, self.settingsButton }
+        if self.adminButton then
+            toolbar[#toolbar + 1] = self.adminButton
+        end
         self.focusTargets = {
             { kind = "list", control = self.docTree, captionSide = "none" },
             { kind = "group", controls = {
                 self.navPrevButton, self.navNextButton, self.navUnreadButton } },
+            { kind = "group", controls = toolbar },
+            -- 說明放右邊：放下方會落進文件樹範圍，被它的 stencil 吃掉（ui.md）
+            { kind = "button", control = self.unreadFilterButton, captionSide = "right" },
         }
+        for index = 1, #toolbar do
+            toolbar[index].onFocusKey = focusPageKey
+        end
+        self.langButton.onFocusKey = menuFocusKey
         self.navPrevButton.onFocusKey = focusPageKey
         self.navNextButton.onFocusKey = focusPageKey
         self.navUnreadButton.onFocusKey = focusPageKey
+        self.unreadFilterButton.onFocusKey = focusPageKey
+        self.unreadFilterButton.focusLabel = unreadFilterLabel
         self:setWantKeyEvents(true) -- 只有頂層元件收得到 key 事件（UIManager.java:1435-1466）
     end
 
@@ -1442,6 +1498,10 @@ function NBPanel:updateLayout()
     self.expandAllButton:setY(headerY)
     self.expandAllButton:setVisible(sidebarVisible)
     self.collapseAllButton:setVisible(sidebarVisible)
+    -- 搜尋中「只看未讀」chip 讓位給「符合 N 則」（drawUnreadSummary）
+    self.unreadFilterButton:setY(headerY)
+    self.unreadFilterButton:setVisible(sidebarVisible and not searching)
+    self:refreshUnreadFilter()
     self.searchEntry:setVisible(sidebarVisible)
     if sidebarVisible then
         local entryX = SEARCH_PAD + self.searchLeadWidth + SEARCH_ICON_GAP
@@ -1590,6 +1650,39 @@ function NBPanel:onLanguageButton(button)
             self, NBPanel.onLanguageSelected, current)
         menu:setOptionChecked(option, true)
     end
+    self:armMenu(menu, button)
+end
+
+-- 鍵盤或手把（焦點在按鈕上）開的選單先停在第一項；手把照原版慣例把焦點交給選單，關閉時
+-- closeAll 還給 origin（ISInventoryPane.lua:1561-1563、ISContextMenu.lua:264-290）。滑鼠開的不動。
+function NBPanel:armMenu(menu, button)
+    self.nbMenu = menu
+    if not (Focus and Focus.isKeyboardFocused(button)) then
+        return
+    end
+    menu.mouseOver = 1
+    if Focus.holdsJoypad(self) then
+        menu.origin = self
+        setJoypadFocus(0, menu)
+    end
+end
+
+-- 還開著的、這個面板開的選單。玩家 0 的右鍵選單全遊戲共用一個 instance，ISContextMenu.get 會
+-- clear 掉舊選項（ISContextMenu.lua:1088-1094），所以看第一項接到誰，不看 instance。
+function NBPanel:openedMenu()
+    local menu = self.nbMenu
+    local first = menu and menu:getIsVisible() and menu.options[1]
+    return first and first.target == self and menu or nil
+end
+
+-- 框架 Focus 的 root 疊層：Esc 先關這個面板開的選單，焦點框與面板留著（Focus.lua escapeOverlay）
+function NBPanel:onEscape()
+    local menu = self:openedMenu()
+    if menu then
+        menu:closeAll()
+        return true
+    end
+    return false
 end
 
 function NBPanel:onLanguageSelected(code)
@@ -2300,9 +2393,9 @@ function NBPanel:rebuildCategories()
     self.expandedCategories = kept
 end
 
--- 搜尋中看的是搜尋自己的收合表：預設全部攤開，玩家平常的展開狀態不被搜尋讀寫。
+-- 篩過的檢視（搜尋、只看未讀）看的是暫時的收合表：預設全部攤開，玩家平常的展開狀態不被讀寫。
 function NBPanel:isCategoryExpanded(key)
-    if self:isSearching() then
+    if self:isFilteredView() then
         return self.searchCollapsed[key] ~= true
     end
     return self.expandedCategories[key] ~= false
@@ -2311,7 +2404,7 @@ end
 -- 搜尋中的展開／收合只寫 searchCollapsed：清除搜尋後玩家原本的展開狀態原樣回來；
 -- 換關鍵字時那張表清空（setSearchQuery），新的命中一律攤開，不藏在上一輪收起來的分類裡。
 function NBPanel:setCategoryExpanded(key, expanded)
-    if self:isSearching() then
+    if self:isFilteredView() then
         self.searchCollapsed[key] = (not expanded) or nil
     else
         self.expandedCategories[key] = expanded
@@ -2319,24 +2412,26 @@ function NBPanel:setCategoryExpanded(key, expanded)
 end
 
 -- 重建可見列。分類列一定在；它底下的公告列只有展開時才進 items。
--- 搜尋中只列有命中的公告（applySearchFilter 算好的 searchMatches），沒有命中的分類整列不出現。
+-- 搜尋中只列有命中的公告（applySearchFilter 算好的 searchMatches），只看未讀時只列 unreadFilterIds；
+-- 兩者同時成立時搜尋優先。沒有留下公告的分類整列不出現。
 function NBPanel:rebuildTree()
     local tree = self.docTree
     local cursorRow = tree.items[tree.cursor]
     local cursorEntry = cursorRow and cursorRow.item
     tree:clear()
 
-    local searching = self:isSearching()
+    local keep = (self:isSearching() and self.searchMatches)
+        or (self.unreadOnly and self.unreadFilterIds) or nil
     local order = self.categoryOrder
     local index
     for index = 1, #order do
         local key = order[index]
         local files = self.categoryFiles[key]
-        if searching then
+        if keep then
             local matched = {}
             local fileIndex
             for fileIndex = 1, #files do
-                if self.searchMatches[files[fileIndex].id] then
+                if keep[files[fileIndex].id] then
                     matched[#matched + 1] = files[fileIndex]
                 end
             end
@@ -2416,8 +2511,8 @@ function NBPanel:onTreeRowClicked(entry)
     if entry.kind == "category" then
         -- entry.expanded 是這一列畫出來當下的狀態，取反就是玩家要的新狀態。
         self:setCategoryExpanded(entry.key, not entry.expanded)
-        -- 只記玩家親手點的收合，下次進場照舊：搜尋有自己的收合表，revealFile 的自動展開也不算。
-        if not self:isSearching() then
+        -- 只記玩家親手點的收合，下次進場照舊：篩過的檢視有自己的收合表，revealFile 的自動展開也不算。
+        if not self:isFilteredView() then
             Client.setCategoriesCollapsed({ entry.key }, entry.expanded)
         end
         self:rebuildTree()
@@ -2436,7 +2531,7 @@ function NBPanel:setAllCategoriesExpanded(expanded)
     for index = 1, #order do
         self:setCategoryExpanded(order[index], value)
     end
-    if not self:isSearching() then
+    if not self:isFilteredView() then
         Client.setCategoriesCollapsed(order, not value)
     end
     self:rebuildTree()
@@ -2495,6 +2590,58 @@ function NBPanel:firstFileId()
         end
     end
     return order[1] and self.categoryFiles[order[1]][1].id or nil
+end
+
+-- ---------------------------------------------------------------------------
+-- 只看未讀：側欄標頭的「未讀 N 則」chip 是開關。清單是打開當下的未讀（unreadFilterIds）：讀過的
+-- 留在清單裡（紅點消失），讀到一半清單不跳、未讀點照舊就地刷新（refreshTreeUnread）；新快照帶來的
+-- 未讀加進去（setSnapshot），關面板時才重新整理（setVisible）。搜尋優先：搜尋中看搜尋結果，清除後
+-- 回到這份清單。導覽列的上一則／下一則走這份清單（navOrder）。只在這一場有效，不存檔。
+-- ---------------------------------------------------------------------------
+
+-- 篩過的檢視（搜尋或只看未讀）：分類展開讀寫暫時的 searchCollapsed，不動玩家的偏好
+function NBPanel:isFilteredView()
+    return self.unreadOnly or self:isSearching()
+end
+
+-- 把現在的未讀加進清單（reset＝重新凍結），照目錄順序排出導覽用的 filterOrder。
+-- 清單空了（沒有未讀、或那些公告被刪光）就自動關掉：不留一個空目錄讓玩家找出口。
+function NBPanel:absorbUnread(reset)
+    if not self.unreadOnly then
+        return
+    end
+    if reset then
+        self.unreadFilterIds = {}
+    end
+    local ids, order = self.unreadFilterIds, {}
+    local fileOrder = self.fileOrder
+    for index = 1, #fileOrder do
+        local fileId = fileOrder[index]
+        if Client.isUnread(fileId) then
+            ids[fileId] = true
+        end
+        if ids[fileId] then
+            order[#order + 1] = fileId
+        end
+    end
+    self.filterOrder = order
+    if #order == 0 then
+        self.unreadOnly = false
+        self.unreadFilterIds = {}
+    end
+end
+
+-- 開或關「只看未讀」。不換公告：換公告會標已讀，開篩選不該替玩家讀掉任何一則。
+function NBPanel:setUnreadOnly(on)
+    self.unreadOnly = on == true
+    self.searchCollapsed = {}
+    self:absorbUnread(true)
+    self:rebuildTree()
+    self:refreshNav()
+end
+
+function NBPanel:onUnreadFilterToggle()
+    self:setUnreadOnly(not self.unreadOnly)
 end
 
 -- ---------------------------------------------------------------------------
@@ -2914,37 +3061,28 @@ function NBPanel:onSidebarToggle()
     Client.setSidebarCollapsedPreference(collapsed)
 end
 
--- 側欄標頭左邊的未讀數（右邊是全部展開／收合鈕）：沒有它，玩家要把每個分類展開、捲到底才知道還剩幾則。
--- 搜尋中改寫「符合 N 則」（命中的公告數）；全部未讀數改到導覽列（drawNavBar）。
--- 只有字、沒有「全部已讀」：使用者裁定不做，怕玩家跳過重要公告（2026-11-17）。
+-- 側欄標頭左邊：平常是「只看未讀」chip（refreshUnreadFilter）；搜尋中 chip 藏起來，這裡改寫
+-- 「符合 N 則」（命中的公告數），全部未讀數改到導覽列（drawNavBar）。
 -- 字串只在數字或寬度變了才重建，每幀不配置。
 function NBPanel:drawUnreadSummary()
     local width = self:sidebarWidth()
-    if width <= 0 then
+    if width <= 0 or not self:isSearching() then
         return
     end
-    local searching = self:isSearching()
-    local count = searching and #self.searchOrder or Client.getUnreadCount()
+    local count = #self.searchOrder
     local available = math.max(0, self.expandAllButton:getX() - SEARCH_ICON_GAP - SEARCH_PAD)
     local cache = self.unreadSummaryCache
-    if not cache or cache.count ~= count or cache.width ~= available or cache.searching ~= searching then
-        local text
-        if searching then
-            text = getText("IGUI_MinidoracatNB_SearchMatchCount", tostring(count))
-        elseif count > 0 then
-            text = getText("IGUI_MinidoracatNB_UnreadCount", tostring(count))
-        else
-            text = getText("IGUI_MinidoracatNB_UnreadNone")
-        end
+    if not cache or cache.count ~= count or cache.width ~= available then
         cache = {
             count = count,
-            searching = searching,
+            searching = true,
             width = available,
-            fit = truncateToWidth(text, UIFont.NewSmall, available),
+            fit = truncateToWidth(getText("IGUI_MinidoracatNB_SearchMatchCount", tostring(count)),
+                UIFont.NewSmall, available),
         }
         self.unreadSummaryCache = cache
     end
-    local color = (count > 0 and not searching) and COLORS.TAB_TEXT_SELECTED or COLORS.TAB_TEXT_UNSELECTED
+    local color = COLORS.TAB_TEXT_UNSELECTED
     self:drawText(cache.fit, SEARCH_PAD,
         self.docTree:getY() - self.sidebarHeaderHeight + math.floor((self.sidebarHeaderHeight
             - getTextManager():getFontHeight(UIFont.NewSmall)) / 2),
@@ -2958,7 +3096,42 @@ end
 -- ---------------------------------------------------------------------------
 
 function NBPanel:navOrder()
-    return self:isSearching() and self.searchOrder or self.fileOrder
+    if self:isSearching() then
+        return self.searchOrder
+    end
+    return self.unreadOnly and self.filterOrder or self.fileOrder
+end
+
+-- 「只看未讀」chip：標題是未讀數，沒有未讀時停用（篩選開著時仍可按，它是出口）。沒有「全部已讀」：
+-- 使用者裁定不做，怕玩家跳過重要公告（2026-11-17）。寬度夾在展開鈕左邊；框架按鈕自己截字
+-- （self.title 留全文），原生退路自己截。refreshNav（未讀、選取、快照變了）與 updateLayout（寬度變了）
+-- 呼叫，沒變就早退。
+function NBPanel:refreshUnreadFilter()
+    local button = self.unreadFilterButton
+    local count = Client.getUnreadCount()
+    local on = self.unreadOnly == true
+    local available = math.max(0, self.expandAllButton:getX() - SEARCH_ICON_GAP - SEARCH_PAD)
+    local cache = self.unreadFilterCache
+    if cache and cache.count == count and cache.on == on and cache.width == available then
+        return
+    end
+    self.unreadFilterCache = { count = count, on = on, width = available }
+    local title = count > 0 and getText("IGUI_MinidoracatNB_UnreadCount", tostring(count))
+        or getText("IGUI_MinidoracatNB_UnreadNone")
+    button:setEnable(on or count > 0)
+    if self.frameworkButtons then
+        button:setActive(on)
+        button:setTitle(title)
+        button:fitWidth()
+    else
+        button.fullTitle = title
+        button:setTitle(truncateToWidth(title, UIFont.NewSmall, math.max(0, available - 16)))
+        button:setWidth(toolbarButtonWidth(button.title))
+        button.backgroundColor = on and COLORS.TAB_SELECTED_FILL or button.nbIdleBackground
+    end
+    if button:getWidth() > available then
+        button:setWidth(available)
+    end
 end
 
 -- fileId 在 order 裡的位置；不在裡面（例如搜尋中選的不是命中的公告）回 0。
@@ -3022,6 +3195,7 @@ function NBPanel:refreshNav()
         self.navUnreadAllText = ""
     end
     self:layoutNav()
+    self:refreshUnreadFilter()
 end
 
 -- 導覽列的幾何：上一則、位置字、下一則靠左，「下一則未讀」靠右；中間放不下位置字就不留那一欄。
@@ -3086,7 +3260,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- 鍵盤與手把：面板是家族框架 UI.Focus 的 root（契約在框架 docs/ARCHITECTURE.md §3.10）。
--- 目標是文件樹與導覽列的三顆按鈕（createChildren 的 focusTargets）。搜尋框不放進去：Focus 接手
+-- 目標依序是文件樹、導覽列三顆、工具列、「只看未讀」（createChildren 的 focusTargets）。搜尋框不放進去：Focus 接手
 -- 輸入框之後 Enter 會讓它失焦，「連按 Enter 逐筆往下」就斷了。
 -- 沒按 Tab 之前按鍵照常給遊戲；框架缺席時下面的覆寫一個都不掛，面板只有滑鼠操作。
 -- ---------------------------------------------------------------------------
@@ -3611,6 +3785,8 @@ function NBPanel:setSnapshot(snapshot, preferredId, changed)
 
     self:rebuildCategories()
     self:applySearchFilter()
+    -- 只看未讀：新快照的未讀加進清單；整份換新（換語言、首次載入）就重新凍結
+    self:absorbUnread(changed == nil)
     self.selectedFileId = nil
 
     -- 沒有指定、沿用的選取也不在了：退回預設的那一份
@@ -3690,6 +3866,12 @@ function NBPanel:setVisible(visible)
         self:releaseSearchFocus()
         self:releaseFocusInput()
         NBPanel.closeChildWindows()
+        -- 關面板時「只看未讀」重新整理：這次讀過的，下次打開才離開清單（讀到一半清單不跳）
+        if self.unreadOnly then
+            self:absorbUnread(true)
+            self:rebuildTree()
+            self:refreshNav()
+        end
     end
 end
 
@@ -3800,6 +3982,10 @@ function NBPanel:new()
     o.searchOrder = {}
     o.searchCollapsed = {}
     o.searchHits = {}
+    -- 只看未讀（見 absorbUnread）：unreadFilterIds 是清單，filterOrder 是它照目錄排的順序
+    o.unreadOnly = false
+    o.unreadFilterIds = {}
+    o.filterOrder = {}
     o.searchHitIndex = 0
     o.contentState = "syncing"
     return o
@@ -4129,6 +4315,7 @@ function NBPanel.onGameStart()
     panel.snapshot = nil
     panel.selectedFileId = nil
     panel.updatedFileId = nil
+    panel.unreadOnly = false
     panel:rebuildCategories()
     panel:rebuildTree()
     panel:refreshNav()

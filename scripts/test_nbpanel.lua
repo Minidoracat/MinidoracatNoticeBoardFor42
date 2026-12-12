@@ -449,6 +449,26 @@ local function newContextMenu(playerIndex, x, y)
     menu.addSubMenu = function(_, option, subMenu)
         option.subMenu = subMenu
     end
+    -- 鍵盤／手把操作選單（NBPanel 的 menuFocusKey 借用原版的手把方法）。原版 closeAll 在手把玩家身上
+    -- 把焦點還給 origin（ISContextMenu.lua:264-290）；A 執行 mouseOver 那一項（:242-260）
+    menu.visible = true
+    menu.getIsVisible = function(self) return self.visible end
+    menu.closeAll = function(self)
+        self.visible = false
+        local joypadData = rawget(_G, "getJoypadData")
+        if self.origin and joypadData and joypadData(self.playerIndex) then
+            setJoypadFocus(self.playerIndex, self.origin)
+        end
+    end
+    menu.onJoypadDirDown = function(self) self.mouseOver = (self.mouseOver or 0) + 1 end
+    menu.onJoypadDirUp = function(self) self.mouseOver = (self.mouseOver or 0) - 1 end
+    menu.onJoypadDown = function(self)
+        local option = self.options[self.mouseOver]
+        self:closeAll()
+        if option and option.callback then
+            option.callback(option.target, option.param)
+        end
+    end
     return menu
 end
 function ISContextMenu.get(playerIndex, x, y)
@@ -4147,20 +4167,16 @@ end
     checkEqual(browseRow(panel, "category", "").trail, nil, "沒有未讀的分類不寫數字")
     local summary = {}
     panel.drawText = function(_, text, x, y) summary[#summary + 1] = { text = text, x = x, y = y } end
-    _G.getText = function(key, ...)
-        if key == "IGUI_MinidoracatNB_UnreadCount" then return "U:" .. tostring(...) end
-        return getTextWithArgs(key, ...)
-    end
+    local chip = panel.unreadFilterButton
+    checkEqual(chip.fullTitle, "[IGUI_MinidoracatNB_UnreadCount:3]", "側欄標頭的「只看未讀」chip 寫出全部未讀數")
+    check(chip.x == 4 and chip.y == panel.expandAllButton.y,
+        "chip 在側欄標頭列、和全部展開／收合同一列")
+    check(#chip.title < #chip.fullTitle and chip.x + chip.width <= panel.expandAllButton.x - 4,
+        "chip 放不下全文時截斷，夾在全部展開鈕左邊、不壓到按鈕")
+    check(chip.enable ~= false and chip.backgroundColor ~= NBSkin.COLORS.TAB_SELECTED_FILL,
+        "有未讀：chip 可按、還沒開")
     panel:drawUnreadSummary()
-    _G.getText = getTextWithArgs
-    checkEqual(summary[1].text, "U:3", "側欄的未讀行寫出全部未讀數")
-    check(summary[1].x == 4 and summary[1].y == 75,
-        "未讀行在側欄標頭列、和全部展開／收合同一列（y = 樹頂 95 - 行高 22 + 2）")
-    summary = {}
-    panel:drawUnreadSummary()
-    check(#summary[1].text < #"[IGUI_MinidoracatNB_UnreadCount:3]",
-        "未讀行放不下時截斷在全部展開鈕左邊，不壓到按鈕")
-    summary = {}
+    checkEqual(#summary, 0, "沒在搜尋時標頭左邊由 chip 畫，drawUnreadSummary 不畫")
 
     -- 導覽列：位置字、按鈕狀態與幾何。無圖示版面：< 與 > 各寬 8+16=24；
     -- 位置字欄寬照「7,7」那句量（36 字 = 288）；未讀鈕 33 字 x 8 + 16 = 280。
@@ -4245,9 +4261,8 @@ end
     checkEqual(panel.navUnreadButton.enable, false, "全部看完：下一則未讀停用")
     checkEqual(panel:nextUnread(), false, "沒有未讀時不動")
     checkEqual(panel.selectedFileId, "n3", "選取不變")
-    summary = {}
-    panel:drawUnreadSummary()
-    checkEqual(summary[1].text, "[IGUI_MinidoracatNB_UnreadNone]", "沒有未讀時未讀行改寫「沒有未讀」")
+    checkEqual(chip.fullTitle, "[IGUI_MinidoracatNB_UnreadNone]", "沒有未讀時 chip 改寫「沒有未讀」")
+    checkEqual(chip.enable, false, "沒有未讀、篩選沒開：chip 停用")
 
     -- 搜尋中：上一則／下一則只走命中的公告（n3、o1 的標題有 notice）
     panel:selectFile("welcome", false)
@@ -4394,6 +4409,83 @@ end
     _G.getText = savedGetText
 end)()
 
+-- 只看未讀：側欄標頭的 chip 是開關（這一段沒載 Focus 與 Controls：滑鼠點、原生按鈕）。
+;(function()
+    local savedGetText = _G.getText
+    _G.getText = getTextWithArgs
+    UNREAD_IDS, READ_MARKS = { n2 = true, o1 = true }, {}
+    COLLAPSED_PREFERENCE.keys, COLLAPSED_PREFERENCE.writes = {}, {}
+    local panel = newBrowsePanel()
+    local chip = panel.unreadFilterButton
+    local function click(button)
+        button.onclick(button.target, button)
+    end
+    local function fileRows()
+        local ids = {}
+        for index = 1, #panel.docTree.items do
+            local entry = panel.docTree.items[index].item
+            if entry.kind == "file" then
+                ids[#ids + 1] = entry.id
+            end
+        end
+        return table.concat(ids, ",")
+    end
+    local chipShown
+    chip.setVisible = function(_, visible) chipShown = visible end
+
+    checkEqual(fileRows(), "welcome,n1,n2,n3,n4,n5,o1", "前提：篩選關著時列出全部公告")
+    panel:onTreeRowClicked(browseRow(panel, "category", "10_news"))
+    checkEqual(browseRow(panel, "file", "n2"), nil, "前提：玩家把 News 收起來")
+    local writes = #COLLAPSED_PREFERENCE.writes
+    READ_MARKS = {} -- 開面板時選到的第一則已標過已讀
+    click(chip)
+    check(panel.unreadOnly and chip.backgroundColor == NBSkin.COLORS.TAB_SELECTED_FILL,
+        "按 chip：只看未讀開啟、chip 換成選中的底色")
+    checkEqual(fileRows(), "n2,o1", "只列未讀的公告；玩家收起來的 News 在篩選中攤開")
+    checkEqual(browseRow(panel, "category", ""), nil, "沒有未讀的分類整列不出現")
+    check(panel.selectedFileId == "welcome" and #READ_MARKS == 0, "開篩選不換公告、不標已讀")
+    checkEqual(panel.navPositionText, "", "目前這一則不在清單裡：不寫位置")
+    panel:onTreeRowClicked(browseRow(panel, "category", "20_old"))
+    checkEqual(browseRow(panel, "file", "o1"), nil, "篩選中也能收合分類")
+    panel:onTreeRowClicked(browseRow(panel, "category", "20_old"))
+    checkEqual(#COLLAPSED_PREFERENCE.writes, writes, "篩選中的收合不寫收合偏好")
+
+    click(panel.navNextButton)
+    checkEqual(panel.selectedFileId, "n2", "篩選中的下一則＝清單第一則")
+    checkEqual(UNREAD_IDS.n2, nil, "換過去就標已讀")
+    checkEqual(fileRows(), "n2,o1", "讀過的留在清單裡，清單不跳")
+    checkEqual(browseRow(panel, "file", "n2").unread, false, "讀過的那列紅點消失")
+    checkEqual(panel.navPositionText, "[IGUI_MinidoracatNB_NavPosition:1,2]", "位置字的分母是清單大小")
+
+    panel:setSearchQuery("maintenance")
+    checkEqual(fileRows(), "n1", "搜尋優先：搜尋中看搜尋結果（n1 不在清單裡也列出）")
+    checkEqual(chipShown, false, "搜尋中 chip 讓位給「符合 N 則」")
+    panel:setSearchQuery("")
+    checkEqual(fileRows(), "n2,o1", "清除搜尋回到未讀清單")
+    checkEqual(chipShown, true, "清除搜尋 chip 回來")
+
+    UNREAD_IDS.n4 = true
+    panel:setSnapshot(BROWSE_SNAPSHOT, nil, { n4 = true })
+    checkEqual(fileRows(), "n2,n4,o1", "新快照帶來的未讀加進清單")
+    panel:setSnapshot(BROWSE_SNAPSHOT, nil, nil)
+    checkEqual(fileRows(), "n4,o1", "整份換新（換語言）：重新整理，讀過的離開清單")
+    UNREAD_IDS.n4 = nil
+    panel:setVisible(false)
+    checkEqual(fileRows(), "o1", "關面板時重新整理：讀過的不在了")
+    UNREAD_IDS.o1 = nil
+    panel:refreshNav()
+    check(panel.unreadOnly and chip.enable ~= false, "篩選開著時讀完全部，chip 仍可按（它是出口）")
+    panel:setVisible(false)
+    check(not panel.unreadOnly and chip.backgroundColor ~= NBSkin.COLORS.TAB_SELECTED_FILL,
+        "清單空了自動關篩選")
+    checkEqual(fileRows(), "welcome,o1", "關掉篩選：回到玩家原本的展開狀態（News 仍收著）")
+    checkEqual(chip.enable, false, "沒有未讀：chip 停用")
+
+    UNREAD_IDS, READ_MARKS = {}, {}
+    COLLAPSED_PREFERENCE.keys, COLLAPSED_PREFERENCE.writes = {}, {}
+    _G.getText = savedGetText
+end)()
+
 -- ---------------------------------------------------------------------------
 -- 鍵盤與手把：載入框架真的 Focus.lua（不是 stub）再重載面板，驗接上之後玩家按得到的結果。
 -- 鍵碼是 LWJGL 的實際值（Keyboard.KEY_*）；手把狀態只模擬 JoyPadSetup.lua:537-569 那三個函式。
@@ -4439,6 +4531,8 @@ end)()
     panel.javaObject, tree.javaObject = {}, {}
     panel.navPrevButton.javaObject, panel.navNextButton.javaObject = {}, {}
     panel.navUnreadButton.javaObject = {}
+    panel.sidebarButton.javaObject, panel.langButton.javaObject = {}, {}
+    panel.settingsButton.javaObject, panel.unreadFilterButton.javaObject = {}, {}
     local scrollY = 0
     panel.richText.getYScroll = function() return scrollY end
     panel.richText.setYScroll = function(_, value) scrollY = value end
@@ -4463,8 +4557,10 @@ end)()
     check(panel.wantKeyEvents == true, "面板向引擎登記要收按鍵（只有頂層元件收得到）")
     local targets = panel:keyboardTargets()
     check(targets == panel:keyboardTargets(), "keyboardTargets 每次回同一張表（Focus.render 每幀呼叫，不配置）")
-    check(#targets == 2 and targets[1].control == tree and targets[2].controls[3] == panel.navUnreadButton,
-        "鍵盤目標：文件樹、導覽列的三顆按鈕")
+    check(#targets == 4 and targets[1].control == tree and targets[2].controls[3] == panel.navUnreadButton
+        and targets[3].controls[1] == panel.sidebarButton and #targets[3].controls == 3
+        and targets[4].control == panel.unreadFilterButton,
+        "鍵盤目標：文件樹、導覽列三顆、工具列（不是 admin：沒有伺服器管理）、只看未讀")
     for index = 1, #targets do
         check(targets[index].control ~= panel.searchEntry, "搜尋框不是鍵盤目標（Enter 要留在輸入框裡逐筆往下）")
     end
@@ -4523,6 +4619,64 @@ end)()
     shiftHeld = false
     check(Focus.isKeyboardFocused(tree), "Shift+Tab 回到文件樹")
 
+    -- 工具列與只看未讀排在導覽列之後：Tab 依序到「目錄」、左右換鈕、再 Tab 到只看未讀、再繞回文件樹
+    press(K.KEY_TAB)
+    press(K.KEY_TAB)
+    checkEqual(Focus.focused(), panel.sidebarButton, "導覽列之後的 Tab 到工具列的「目錄」")
+    press(K.KEY_RIGHT)
+    checkEqual(Focus.focused(), panel.langButton, "右鍵到「語言」")
+    press(K.KEY_RIGHT)
+    checkEqual(Focus.focused(), panel.settingsButton, "再右鍵到「設定」")
+    press(K.KEY_TAB)
+    checkEqual(Focus.focused(), panel.unreadFilterButton, "工具列之後的 Tab 到「只看未讀」")
+    checkEqual(panel.unreadFilterButton:focusLabel(), panel.unreadFilterButton.tooltip,
+        "焦點說明讀 tooltip（標題只有未讀數，看不出按下去做什麼）")
+    press(K.KEY_RETURN)
+    check(panel.unreadOnly, "Enter 打開只看未讀")
+    press(K.KEY_RETURN)
+    check(not panel.unreadOnly, "再按 Enter 關掉")
+    press(K.KEY_TAB)
+    check(Focus.isKeyboardFocused(tree), "再 Tab 繞回文件樹")
+
+    -- 「語言」：Enter 開原版選單並停在第一項；上下鍵與 Enter 轉給選單，左右鍵不換鈕，Esc 只關選單
+    local savedLanguage = { NBClient.getLanguagePreference, NBClient.setLanguagePreference,
+        NBReader.getLanguages, NBToast.show }
+    local chosen = nil
+    NBClient.getLanguagePreference = function() return "auto" end
+    NBClient.setLanguagePreference = function(code) chosen = code return "sent" end
+    NBReader.getLanguages = function() return { "CH", "EN" } end
+    NBToast.show = function() end
+    press(K.KEY_TAB)
+    press(K.KEY_TAB)
+    press(K.KEY_RIGHT)
+    checkEqual(Focus.focused(), panel.langButton, "前提：焦點在「語言」")
+    local menuCount = #CONTEXT_MENUS.list
+    press(K.KEY_RETURN)
+    local menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    check(#CONTEXT_MENUS.list == menuCount + 1 and menu.mouseOver == 1, "Enter 開出語言選單，停在第一項")
+    check(press(K.KEY_DOWN), "選單開著時下鍵被面板吃掉")
+    checkEqual(menu.mouseOver, 2, "下鍵轉給選單")
+    press(K.KEY_RIGHT)
+    checkEqual(Focus.focused(), panel.langButton, "選單開著時左右鍵不換按鈕")
+    check(press(K.KEY_ESCAPE), "選單開著時 Esc 被面板吃掉")
+    check(not menu:getIsVisible() and Focus.isKeyboardFocused(panel.langButton),
+        "Esc 只關選單，焦點框留在「語言」")
+    press(K.KEY_RETURN)
+    menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    press(K.KEY_DOWN)
+    press(K.KEY_RETURN)
+    check(not menu:getIsVisible() and chosen == "CH", "下鍵＋Enter 選了第二項（CH）")
+    checkEqual(Focus.focused(), panel.langButton, "選完焦點留在「語言」")
+    Focus.clear(panel)
+    panel.langButton.onclick(panel.langButton.target, panel.langButton)
+    menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    checkEqual(menu.mouseOver, nil, "滑鼠開的選單不預選第一項")
+    menu:closeAll()
+    press(K.KEY_TAB)
+    check(Focus.isKeyboardFocused(tree), "前提：焦點回到文件樹")
+    -- 開關篩選時游標跟著還在的那一列走；後面的手把段從選取的那一列起算
+    tree.cursor = select(2, browseRow(panel, "file", panel.selectedFileId))
+
     -- Esc：只收掉焦點框，不關視窗；之後按鍵回到遊戲
     local hidden = false
     panel.setVisible = function(_, visible) if not visible then hidden = true end end
@@ -4553,6 +4707,27 @@ end)()
     UNREAD_IDS = { o1 = true }
     panel:onJoypadDown(Joypad.YButton, joypad)
     checkEqual(panel.selectedFileId, "o1", "Y＝下一則未讀")
+    -- 目錄第一列再往上：Focus.step 環狀，先到「只看未讀」、再到工具列；A 開的選單接手手把
+    UNREAD_IDS = { n4 = true }
+    panel:refreshNav()
+    tree.cursor = 1
+    panel:onJoypadDirUp(joypad)
+    checkEqual(Focus.focused(), panel.unreadFilterButton, "目錄第一列按上：到「只看未讀」")
+    panel:onJoypadDirUp(joypad)
+    checkEqual(Focus.focused(), panel.settingsButton, "再按上：反向進工具列，落在最後一顆「設定」")
+    panel:onJoypadDirLeft(joypad)
+    checkEqual(Focus.focused(), panel.langButton, "左：到「語言」")
+    panel:onJoypadDown(Joypad.AButton, joypad)
+    menu = CONTEXT_MENUS.list[#CONTEXT_MENUS.list]
+    check(menu.mouseOver == 1 and menu.origin == panel and joypad.focus == menu,
+        "手把 A 開的語言選單接手手把、停在第一項")
+    menu:onJoypadDown(Joypad.AButton)
+    checkEqual(joypad.focus, panel, "選單關掉後手把回到面板")
+    NBClient.getLanguagePreference, NBClient.setLanguagePreference = savedLanguage[1], savedLanguage[2]
+    NBReader.getLanguages, NBToast.show = savedLanguage[3], savedLanguage[4]
+    Focus.clear(panel)
+    tree.cursor = select(2, browseRow(panel, "file", panel.selectedFileId))
+    Focus.step(panel, 1)
     scrollY, stickY = 0, 1
     panel:updateJoypad()
     checkEqual(scrollY, -20, "右搖桿往下推：內文每 33.3ms 捲 20px")
@@ -4643,6 +4818,17 @@ end)()
         check(panel.expandAllButton.icon == "chevronDown" and panel.expandAllButton.title == "",
             "全部展開是純圖示按鈕")
         checkEqual(panel.collapseAllButton.title, "-", "缺圖示的那顆退成 ASCII 記號")
+        local chip = panel.unreadFilterButton
+        checkEqual(chip.style, "chip", "只看未讀是 chip")
+        check(chip:getX() + chip:getWidth() <= panel.expandAllButton:getX() - 4, "chip 夾在全部展開鈕左邊")
+        UNREAD_IDS = { a = true }
+        panel.unreadOnly = true
+        panel:refreshNav()
+        check(chip:isActive() and chip:isEnabled(), "篩選開著：chip 是 active")
+        panel.unreadOnly = false
+        UNREAD_IDS = {}
+        panel:refreshNav()
+        check(not chip:isActive() and not chip:isEnabled(), "沒有未讀、篩選關：chip 不是 active、停用")
         checkEqual(panel.collapseAllButton:getX() + panel.collapseAllButton:getWidth(),
             panel:sidebarWidth() - 4, "框架按鈕一樣貼側欄右緣")
         checkEqual(panel.navUnreadButton.style, "primary", "下一則未讀是主要按鈕")
