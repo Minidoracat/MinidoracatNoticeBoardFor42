@@ -32,7 +32,7 @@ NBSkin.COLORS = {
     BG_WINDOW = { r = 0, g = 0, b = 0, a = 1.0 },
     BORDER = { r = 0.4, g = 0.4, b = 0.4, a = 1.0 },
     TITLE_TEXT = { r = 1, g = 1, b = 1, a = 1.0 },
-    -- 標題列疊色：畫在 BG_PANEL 面板底之上，取代原生 Panel_TitleBar.png（直角條與 r=6 相衝）
+    -- 標題列疊色：畫在 BG_WINDOW 面板底之上，取代原生 Panel_TitleBar.png（直角條與 r=6 相衝）
     TITLEBAR_FILL = { r = 1, g = 1, b = 1, a = 0.10 },
     TAB_TRAY_BG = { r = 0, g = 0, b = 0, a = 0.5 },
     TAB_SELECTED_FILL = { r = 1, g = 1, b = 1, a = 0.12 },

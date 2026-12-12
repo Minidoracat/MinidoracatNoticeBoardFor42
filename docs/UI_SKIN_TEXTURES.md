@@ -91,7 +91,7 @@ Lua 端引用路徑：`media/ui/NoticeBoard/<檔名>`（`ZomboidFileSystem.getSt
 - PNG 17×17，RGBA 8-bit（colortype 6）。內容 16×16 = 外框為 [0,16)×[0,16) 的圓角矩形，四角半徑 6，實心。
 - 標記：PNG 第 0 列 x=7..10 alpha 255（4 px），其餘 alpha 0；PNG 第 0 欄 y=7..10 alpha 255，其餘 0；(0,0) alpha 0。
 - 引擎解析結果（已用 `:262-298` 同邏輯模擬驗證）：`widths = {6,4,6}`、`heights = {6,4,6}`。
-- 用途與 tint：面板底 `BG_PANEL`、浮窗底 `BG_PANEL`、浮窗 hover 疊層 `TAB_HOVER_FILL`、Toast 底 `TOAST_BG`（×動畫 alpha）、錯誤區塊 `ERROR_BG`。
+- 用途與 tint：面板底 `BG_WINDOW`（不透明，2026-12-12 方案 A 起；之前是 `BG_PANEL`）、浮窗底 `BG_PANEL`、浮窗 hover 疊層 `TAB_HOVER_FILL`、Toast 底 `TOAST_BG`（×動畫 alpha）、錯誤區塊 `ERROR_BG`。
 - 最小繪製 12×12。
 
 alpha 參考表（PNG 座標，第 0 列／第 0 欄是標記；由覆蓋率 AA 算出，生成階段數值可±1）：
@@ -194,7 +194,7 @@ NBSkin.dot(el, x, y, size, color, outlineColor) -- 有貼圖: 兩次 drawTexture
 
 | 位置 | 原生／現況呼叫 | 新呼叫 | 備註 |
 |---|---|---|---|
-| 面板底（含標題列範圍） | 父類 `drawRect(0,0,w,th,bg)` + `drawRect(0,th,w,h-th,bg)`（`:159,:166`） | `NBSkin.fill(self, 0, 0, w, H, BG_PANEL)` 一次畫滿 | `H = isCollapsed and th or height`（鏡射 `:155-157`）；`BG_PANEL` 要補進 NBPanel 的 COLORS |
+| 面板底（含標題列範圍） | 父類 `drawRect(0,0,w,th,bg)` + `drawRect(0,th,w,h-th,bg)`（`:159,:166`） | `NBSkin.fill(self, 0, 0, w, H, BG_WINDOW)` 一次畫滿 | `H = isCollapsed and th or height`（鏡射 `:155-157`）；方案 A（2026-12-12）起改用不透明的 `BG_WINDOW` |
 | 標題列質感 | `drawTextureScaled(titlebarbkg, 2, 1, w-4, th-2)`（`:160`） | `NBSkin.fill(self, 0, 0, w, th, TITLEBAR_FILL, not isCollapsed)` | 上圓下直，弧線與面板底重合；收合時面板只剩這一條、改四角圓（否則下兩角的直角從面板底弧線外露出）；`Panel_TitleBar.png` 不再用 |
 | 標題列下緣線 | `drawRectBorder(0,0,w,th,border)`（`:161`） | `if not isCollapsed then drawRect(0, th-1, w, 1, BORDER) end` | 只要分隔線；外框由 3.2 統一畫；收合時外框就是底線（原版 drawRect 有 isCollapsed 守衛 ISUIElement.lua:1191-1197，這裡寫明） |
 | 標題文字 | `drawTextCentre(title, w/2, 1, ...)`（`:174`） | 不變 | |
@@ -216,7 +216,7 @@ NBSkin.dot(el, x, y, size, color, outlineColor) -- 有貼圖: 兩次 drawTexture
 ### 5.2 NBFloatButton（40×40）
 | 現況（`NBFloatButton.lua:35-61`） | 新 |
 |---|---|
-| `drawRect(0,0,w,h,BG_PANEL)` | `NBSkin.fill(self,0,0,w,h,BG_PANEL)` |
+| `drawRect(0,0,w,h,BG_PANEL)` | `NBSkin.fill(self,0,0,w,h,BG_PANEL)`（浮鈕；主面板用 `BG_WINDOW`） |
 | hover `drawRect(0,0,w,h,TAB_HOVER_FILL)` | `NBSkin.fill(self,0,0,w,h,TAB_HOVER_FILL)` |
 | `drawRectBorder(0,0,w,h,BORDER)` | `NBSkin.border(self,0,0,w,h,BORDER)` |
 | `drawTextCentre("!", ...)` | 不變 |
@@ -251,9 +251,9 @@ NBSkin.dot(el, x, y, size, color, outlineColor) -- 有貼圖: 兩次 drawTexture
 
 | Token | r | g | b | a | 用途 | 出處/依據 |
 |---|---|---|---|---|---|---|
-| `TITLEBAR_FILL` | 1 | 1 | 1 | 0.10 | 標題列疊色（畫在 `BG_PANEL` 面板底之上、`nb_roundtop_fill`） | 新增：取代原生 `Panel_TitleBar.png` 灰階漸層（直角條與 r=6 相衝）。與 `TAB_SELECTED_FILL`(0.12)／`TAB_HOVER_FILL`(0.06) 同屬白色疊層族；0.10 讓標題列比面板底亮、比選中頁籤（在更暗的 `TAB_TRAY_BG` 上）稍暗，維持「標題列 > 頁籤列凹槽 > 選中頁籤跳出」的層次 |
+| `TITLEBAR_FILL` | 1 | 1 | 1 | 0.10 | 標題列疊色（畫在 `BG_WINDOW` 面板底之上、`nb_roundtop_fill`） | 新增：取代原生 `Panel_TitleBar.png` 灰階漸層（直角條與 r=6 相衝）。與 `TAB_SELECTED_FILL`(0.12)／`TAB_HOVER_FILL`(0.06) 同屬白色疊層族；0.10 讓標題列比面板底亮、比選中頁籤（在更暗的 `TAB_TRAY_BG` 上）稍暗，維持「標題列 > 頁籤列凹槽 > 選中頁籤跳出」的層次 |
 
-既有 token 需補進程式碼的：`BG_PANEL`（0,0,0,0.8）目前只在 UI_DESIGN §0 與 NBFloatButton 的 COLORS 副本裡，NBPanel 一直靠父類 `self.backgroundColor` 畫底——覆寫 prerender 後 NBPanel 的 COLORS 要補 `BG_PANEL`。其餘全部沿用：`BORDER`、`TAB_TRAY_BG`、`TAB_SELECTED_FILL`、`TAB_HOVER_FILL`、`ACCENT_AMBER`、`UNREAD_DOT`、`UNREAD_DOT_OUTLINE`、`ERROR_BG`、`TOAST_BG`、`TOAST_BORDER`。
+既有 token 需補進程式碼的：`BG_PANEL`（0,0,0,0.8）目前只在 UI_DESIGN §0 與 NBFloatButton 的 COLORS 副本裡，NBPanel 一直靠父類 `self.backgroundColor` 畫底——覆寫 prerender 後 NBPanel 的 COLORS 要補 `BG_PANEL`（現況：`NBSkin.COLORS` 已有 `BG_PANEL` 給浮鈕、`BG_WINDOW`（0,0,0,1）給主面板）。其餘全部沿用：`BORDER`、`TAB_TRAY_BG`、`TAB_SELECTED_FILL`、`TAB_HOVER_FILL`、`ACCENT_AMBER`、`UNREAD_DOT`、`UNREAD_DOT_OUTLINE`、`ERROR_BG`、`TOAST_BG`、`TOAST_BORDER`。
 
 （已落地）COLORS 已搬進 `NBSkin.COLORS` 當唯一來源，NBPanel／NBFloatButton／NBToast 三檔皆 `local COLORS = NBSkin.COLORS`，不再各自複製。
 

@@ -273,32 +273,25 @@ local function shiftHeld()
     return ok and down == true
 end
 
--- 依像素寬度截斷並補省略號。標準 Lua 測試字串是 UTF-8 bytes；Kahlua 字串則以
--- UTF-16 code unit 索引。呼叫端先用 NBCore.utf16Length 判斷這份字串是否需要走 UTF-8 邊界，
--- Kahlua 路徑則在尾端是 low surrogate 時連同前一個 high surrogate 一起移除。
-local function dropLastCharacter(text, usesUtf8Bytes)
-    local index = string.len(text)
-    if index <= 0 then
-        return ""
-    end
+-- 依像素寬度截斷並補省略號。標準 Lua 測試字串是 UTF-8 bytes；Kahlua 字串則以 UTF-16 code unit
+-- 索引，所以 truncateToWidth 先用 NBCore.utf16Length 判斷要走哪種邊界。
+-- prefixAt：前 length 個單位的前綴，不切在 UTF-8 續位元組上、也不拆開 UTF-16 代理對。
+local function prefixAt(text, length, usesUtf8Bytes)
     if usesUtf8Bytes then
-        while index > 1 do
-            local byte = string.byte(text, index)
-            if byte < 128 or byte >= 192 then
+        while length > 0 do
+            local nextByte = string.byte(text, length + 1)
+            if nextByte == nil or nextByte < 128 or nextByte >= 192 then
                 break
             end
-            index = index - 1
+            length = length - 1
         end
     else
-        local lastUnit = string.byte(text, index)
-        local previousUnit = index > 1 and string.byte(text, index - 1) or nil
-        if lastUnit and previousUnit
-            and lastUnit >= 56320 and lastUnit <= 57343
-            and previousUnit >= 55296 and previousUnit <= 56319 then
-            index = index - 1
+        local lastUnit = length > 0 and string.byte(text, length) or nil
+        if lastUnit and lastUnit >= 55296 and lastUnit <= 56319 then
+            length = length - 1
         end
     end
-    return string.sub(text, 1, index - 1)
+    return string.sub(text, 1, length)
 end
 
 local function truncateToWidth(text, font, maxWidth)
@@ -309,14 +302,22 @@ local function truncateToWidth(text, font, maxWidth)
     if textManager:MeasureStringX(font, text) <= maxWidth then
         return text
     end
-    -- 從尾端砍：前面的字（網域、標題開頭）才是玩家最該看清的部分。
+    -- 從尾端砍：前面的字（網域、標題開頭）才是玩家最該看清的部分。二分找放得下的最長前綴——
+    -- 逐字退在長貼上的搜尋字上是平方級（每退一字量一次整串）。
     local usesUtf8Bytes = Core.utf16Length(text) ~= string.len(text)
-    local result = text
-    while result ~= ""
-        and textManager:MeasureStringX(font, result .. "...") > maxWidth do
-        result = dropLastCharacter(result, usesUtf8Bytes)
+    local best = ""
+    local low, high = 0, string.len(text) - 1
+    while low <= high do
+        local middle = math.floor((low + high) / 2)
+        local candidate = prefixAt(text, middle, usesUtf8Bytes)
+        if textManager:MeasureStringX(font, candidate .. "...") <= maxWidth then
+            best = candidate
+            low = middle + 1
+        else
+            high = middle - 1
+        end
     end
-    return result .. "..."
+    return best .. "..."
 end
 
 local function richTextColorPush(color)
@@ -1322,6 +1323,13 @@ function NBPanel:createChildren()
     -- 用左右箭頭、名稱在 tooltip）與清除搜尋；更新列：從頭閱讀。
     self.stripRowHeight = buttonHeight + STRIP_PAD * 2
     self.updateRowHeight = buttonHeight + STRIP_PAD * 4
+    -- 最小高：搜尋列、麵包屑、更新列同時出現時內文仍留三行（大字級時固定的 260 會把內文擠成 0）
+    self.minimumHeight = math.max(MINIMUM_HEIGHT, contentY + self.stripRowHeight + self:breadcrumbHeight()
+        + self.updateRowHeight + self.navHeight + self:resizeWidgetHeight()
+        + getTextManager():getFontHeight(UIFont.NewSmall) * 3)
+    if self.height < self.minimumHeight then
+        self:setHeight(self.minimumHeight)
+    end
     self.searchPrevHitButton = makeIconButton("chevronLeft", "<", "IGUI_MinidoracatNB_SearchPrevHit",
         NBPanel.onSearchPrevHit, nil, buttonHeight)
     self.searchNextHitButton = makeIconButton("chevronRight", ">", "IGUI_MinidoracatNB_SearchNextHit",
@@ -1904,7 +1912,9 @@ function NBPanel:renderSelected(markRead)
         return
     end
 
-    local resetScroll = self.lastRenderedFileId ~= entry.id
+    -- 讀剛被更新的這篇（從頭閱讀、重開面板、換篇再回來）一律從開頭讀起，不跳搜尋命中
+    local readingUpdate = markRead and self.updatedFileId == entry.id
+    local resetScroll = self.lastRenderedFileId ~= entry.id or readingUpdate
     local ok, renderError = pcall(function()
         local parsed = Parser.parse(entry.file.content)
         local rendered = self:preflightImages(parsed)
@@ -1923,7 +1933,7 @@ function NBPanel:renderSelected(markRead)
         end
         self.lastRenderedFileId = entry.id
         -- 換了公告：paginate 已經依新內容重算命中（rebuildSearchHits），捲到第一筆
-        if resetScroll then
+        if resetScroll and not readingUpdate then
             self:scrollToSearchHit()
         end
     end)
@@ -1935,12 +1945,10 @@ function NBPanel:renderSelected(markRead)
     -- 即使渲染失敗也標記已讀：玩家確實開啟並看到了錯誤占位。若保留未讀，一個永久壞掉的公告檔
     -- 會讓 PopupMode=unread 每場強制彈窗糾纏玩家（違反「玩家不被打擾」），比丟失未讀點更糟；
     -- 渲染失敗本身已寫 console log 供服主排查。
-    -- 這裡也是更新提示（updatedFileId）唯一的清除點：標成已讀就是看過新版了。
-    if markRead then
-        Client.markRead(entry.id)
-        if self.updatedFileId == entry.id then
-            self.updatedFileId = nil
-        end
+    -- 這裡也是更新提示（updatedFileId）唯一的清除點：已讀確實存下來才算看過新版；
+    -- 存不下來時更新列留著，從頭閱讀可以再試。
+    if markRead and Client.markRead(entry.id) and self.updatedFileId == entry.id then
+        self.updatedFileId = nil
     end
 end
 
@@ -1955,7 +1963,6 @@ function NBPanel:onReadFromTop()
         return
     end
     self:renderSelected(true)
-    self.richText:setYScroll(0)
     self:refreshTreeUnread()
     self:refreshNav()
     self:updateLayout()
@@ -3233,7 +3240,9 @@ function NBPanel:drawErrorBanner(x, top, width, lineHeight)
         cache = {
             id = self.selectedFileId,
             width = available,
-            title = fit(getText("IGUI_MinidoracatNB_ParseError")),
+            -- 標題前面有警告圖示：預留圖示寬（缺圖示時只是多留一點空白）
+            title = truncateToWidth(getText("IGUI_MinidoracatNB_ParseError"), UIFont.NewSmall,
+                available - TOOLBAR_ICON_SIZE - SEARCH_ICON_GAP),
             file = fit(getText("IGUI_MinidoracatNB_ParseErrorFile", tostring(self.selectedFileId or ""))),
             hint = fit(getText("IGUI_MinidoracatNB_ParseErrorHint")),
         }
@@ -3329,8 +3338,6 @@ function NBPanel:drawSearchStrip()
     local cache = self.searchStripCache
     if not cache or cache.query ~= self.searchDisplayQuery or cache.index ~= self.searchHitIndex
         or cache.total ~= total or cache.matched ~= matched or cache.width ~= available then
-        local active = truncateToWidth(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
-            UIFont.NewSmall, available)
         local status
         if matched == 0 then
             status = getText("IGUI_MinidoracatNB_SearchMatchCount", "0")
@@ -3340,6 +3347,11 @@ function NBPanel:drawSearchStrip()
         else
             status = getText("IGUI_MinidoracatNB_SearchNoHitHere")
         end
+        -- 先替筆數狀態留位，查詢字截在剩下的寬度（至少半條），長查詢字不會把狀態整段擠掉
+        local statusWidth = getTextManager():MeasureStringX(UIFont.NewSmall, status) + SEARCH_ICON_GAP * 2
+        local activeWidth = math.max(math.floor(available / 2), available - statusWidth)
+        local active = truncateToWidth(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
+            UIFont.NewSmall, activeWidth)
         local offset = getTextManager():MeasureStringX(UIFont.NewSmall, active) + SEARCH_ICON_GAP * 2
         local rest = available - offset
         cache = {
@@ -3566,6 +3578,11 @@ end
 -- changed：這次快照內容變了的公告（{id = true}）；首次載入、換語言時是 nil。
 function NBPanel:setSnapshot(snapshot, preferredId, changed)
     self.snapshot = snapshot
+    if changed == nil then
+        -- 整份快照都是新的（換語言）：舊語言的更新提示與捲動位置都不屬於新內容
+        self.updatedFileId = nil
+        self.lastRenderedFileId = nil
+    end
     -- 選取以**裸檔名**保存：分類只是顯示上的分組，公告換了目錄仍是同一份公告。
     local targetId = preferredId or self.selectedFileId
 
@@ -3585,18 +3602,16 @@ function NBPanel:setSnapshot(snapshot, preferredId, changed)
         self:refreshNav()
         return
     end
+    -- 收合中看不到內文：跟關著一樣不替玩家標已讀
+    local watching = self:getIsVisible() and not self.isCollapsed
     if fallback then
         -- 預設選取不展開分類：firstFileId 已經挑展開中的；全部收合就讓目錄維持玩家留下的樣子
-        self:selectFile(targetId, self:getIsVisible())
+        self:selectFile(targetId, watching)
     else
-        -- 同篇更新：正在讀的這篇被改了。面板開著就不替玩家標已讀、捲動不動、亮更新列，
-        -- 之後的通知照常發「公告更新」；面板關著或收合時內文回到開頭，打開時（setVisible）才算讀過。
-        local watching = self:getIsVisible() and not self.isCollapsed
+        -- 同篇更新：正在讀的這篇被改了。不替玩家標已讀、捲動不動、亮更新列，之後的通知照常發
+        -- 「公告更新」。收合時展開就看到更新列；關著時打開（setVisible）才算讀過，並從開頭顯示。
         if changed ~= nil and changed[targetId] == true then
             self.updatedFileId = targetId
-            if not watching then
-                self.lastRenderedFileId = nil
-            end
         end
         -- revealFile：目標所在的分類被玩家收起來時先展開，否則選取的公告在目錄上看不到
         self:revealFile(targetId, watching and self.updatedFileId ~= targetId)
@@ -3608,12 +3623,14 @@ end
 function NBPanel:update()
     ISCollapsableWindowJoypad.update(self)
     if not self:getIsVisible() or self.isCollapsed then
-        NBPanel.stopVoicePreview()
         -- 收合、或被 Toggle UI 直接藏起來時輸入框若還聚焦，遊戲按鍵會一直被擋；手把與鍵盤焦點
-        -- 留在看不見的面板上也一樣。進入隱藏時各放掉一次
+        -- 留在看不見的面板上也一樣。這兩條路不經 setVisible，所以設定／管理視窗與試聽也在這裡收：
+        -- 進入隱藏時各做一次
         if not self.searchFocusReleased then
+            NBPanel.stopVoicePreview()
             self:releaseSearchFocus()
             self:releaseFocusInput()
+            NBPanel.closeChildWindows()
             self.searchFocusReleased = true
         end
         return
@@ -3649,13 +3666,29 @@ function NBPanel:setVisible(visible)
         NBPanel.stopVoicePreview()
         self:releaseSearchFocus()
         self:releaseFocusInput()
-        -- 設定／管理視窗錨在面板上，面板關了它們不該留在畫面上
-        if NBSettings and NBSettings.close then
-            NBSettings.close()
-        end
-        if NBAdmin and NBAdmin.close then
-            NBAdmin.close()
-        end
+        NBPanel.closeChildWindows()
+    end
+end
+
+-- 設定／管理視窗錨在面板上，面板關了或收合時它們不該留在畫面上
+function NBPanel.closeChildWindows()
+    if NBSettings and NBSettings.close then
+        NBSettings.close()
+    end
+    if NBAdmin and NBAdmin.close then
+        NBAdmin.close()
+    end
+end
+
+-- 點面板會把它提到最上層（onFocus -> bringToTop，UIElement.java:1056-1065）；開著的設定／管理視窗
+-- 跟著再提上來，不被面板蓋住。同一幀的 bringToTop 依呼叫順序搬，所以它們落在面板之上。
+function NBPanel:bringToTop()
+    ISCollapsableWindowJoypad.bringToTop(self)
+    if NBSettings and NBSettings.raise then
+        NBSettings.raise()
+    end
+    if NBAdmin and NBAdmin.raise then
+        NBAdmin.raise()
     end
 end
 
@@ -3678,6 +3711,7 @@ end
 function NBPanel:resetToDefaultSize()
     local width, height = NBPanel.defaultSize()
     width = math.max(width, self.minimumWidth or MINIMUM_WIDTH)
+    height = math.max(height, self.minimumHeight or MINIMUM_HEIGHT)
     local screenWidth = getCore():getScreenWidth()
     local screenHeight = getCore():getScreenHeight()
     self:setWidth(width)
@@ -3800,11 +3834,8 @@ function NBPanel.muteReason()
     if Options.soundVolume() > 0 then
         return nil
     end
-    if Options.soundEnabled and not Options.soundEnabled() then
-        return "self"
-    end
-    -- soundVolume 已含玩家開關（NBOptions.soundVolume）：音量不是 0 卻靜音，就是開關關了
-    return Options.volumePercent() > 0 and "self" or "volume"
+    -- soundVolume 已含玩家開關（NBOptions.soundVolume）：開關開著卻靜音，就是音量 0
+    return Options.soundEnabled() and "volume" or "self"
 end
 
 -- 只在**這一批**確實跳了 toast 時響一次，而不是每則公告一次：首次同步逾時那條路徑

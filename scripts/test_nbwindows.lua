@@ -346,6 +346,13 @@ do
     dropRows = false
     w.cbSound:setChecked(true)
     check(#w._muteLines == 0, "沒有靜音原因就不顯示原因行")
+    -- 寫入根本沒套用（setValue 丟錯）：開關回到實際值，不留在玩家點的狀態
+    local keepSetValue = optionList.sound_enabled.setValue
+    optionList.sound_enabled.setValue = function() error("boom") end
+    w.cbSound:setChecked(false)
+    checkEqual(lastToast(), "IGUI_MinidoracatNB_SettingSaveFailed", "沒套用也跳存檔失敗提示")
+    check(w.cbSound:getChecked() == true and Options.soundEnabled() == true, "沒套用：開關回到實際的開")
+    optionList.sound_enabled.setValue = keepSetValue
 
     -- 聲音：在 chime 時選聲音改回 auto，並試聽
     voicePref = "chime"
@@ -359,6 +366,15 @@ do
     w.ddLang:setSelected("CH")
     checkEqual(voicePref, "CH", "選語系寫進 NBClient")
     checkEqual(calls.previews, previews1 + 2, "選語系試聽一次")
+    -- 原提示音時聲音選單是空的（placeholder＝原提示音）：選目前存的那個也是改變，改回 auto 並試聽
+    w.ddLang:setSelected("chime")
+    checkEqual(w.ddActor:getSelected(), nil, "選原提示音後聲音選單清空")
+    local stored, previews2 = Options.voiceActor(), calls.previews
+    w.ddActor:setSelected(stored)
+    checkEqual(voicePref, "auto", "原提示音時選目前存的聲音也改回 auto")
+    checkEqual(w.ddActor:getSelected(), stored, "聲音選單回到存的聲音")
+    checkEqual(calls.previews, previews2 + 1, "並試聽一次")
+    w.ddLang:setSelected("CH")
 
     -- 顯示：入口開關與還原大小
     local applied = calls.applied
@@ -397,6 +413,36 @@ do
     checkEqual(w.x + w.width, 1530, "右緣對齊錨點")
     checkEqual(w.y, 128, "在錨點下方 4px")
     NBSettings.close()
+
+    voicePref = "chime"
+    NBSettings.toggle(panel, nil)
+    w = added[#added]
+    checkEqual(w.ddActor:getSelected(), nil, "原提示音時開窗，聲音選單是空的")
+    NBSettings.close()
+    voicePref = "CH"
+
+    -- 標題比內容寬（長翻譯、大字級）：視窗跟著標題放寬，關閉鈕不壓字
+    local keepGetText = getText
+    _G.getText = function(key, ...)
+        if key == "IGUI_MinidoracatNB_SettingsTitle" then return string.rep("W", 60) end
+        return keepGetText(key, ...)
+    end
+    NBSettings.toggle(panel, nil)
+    w = added[#added]
+    check(w.width >= 60 * 8 + 8 + 16 + 6 + 8 + 24, "設定視窗寬度容得下標題列")
+    NBSettings.close()
+    _G.getText = keepGetText
+
+    -- 點面板（NBPanel:bringToTop）時把開著的視窗再提上來；關著時不動
+    NBSettings.toggle(panel, nil)
+    w = added[#added]
+    local raised = 0
+    w.bringToTop = function() raised = raised + 1 end
+    NBSettings.raise()
+    checkEqual(raised, 1, "開著時 raise 提到最上層")
+    NBSettings.close()
+    NBSettings.raise()
+    checkEqual(raised, 1, "關著時 raise 不動")
 end
 
 -- ============================================================
@@ -449,7 +495,32 @@ do
     w = added[#added]
     checkEqual(w.ddLang:getSelected(), "CH", "重開記得上次選的語系")
     check(hasLine(w._statusLines, "status line"), "重開仍顯示最後狀態")
+    -- 確認框開著時管理視窗被關（面板關、收合、Esc 都走 setVisible(false)）：確認框一起關、當成取消
+    w.btnExamples:forceClick()
+    local pending = shown[#shown]._dialog
+    check(pending:getIsVisible(), "確認框開著")
     NBAdmin.close()
+    check(not pending:getIsVisible() and w._dialog == nil, "關管理視窗時確認框一起關")
+    checkEqual(#calls.examples, 1, "跟著關＝取消，不送")
+    NBAdmin.toggle(panel, nil)
+    w = added[#added]
+    w.btnExamples:forceClick()
+    pending = shown[#shown]._dialog
+    w:setVisible(false)
+    check(not pending:getIsVisible(), "直接 setVisible(false)（Esc）也關確認框")
+    checkEqual(#calls.examples, 1, "Esc 關窗也不送")
+
+    -- 標題比內容寬：管理視窗跟著標題放寬
+    local keepGetText = getText
+    _G.getText = function(key, ...)
+        if key == "IGUI_MinidoracatNB_Admin" then return string.rep("W", 60) end
+        return keepGetText(key, ...)
+    end
+    NBAdmin.toggle(panel, nil)
+    w = added[#added]
+    check(w.width >= 60 * 8 + 8 + 16 + 6 + 8 + 24, "管理視窗寬度容得下標題列")
+    NBAdmin.close()
+    _G.getText = keepGetText
 
     caps.dialog = false
     NBAdmin.toggle(panel, nil)

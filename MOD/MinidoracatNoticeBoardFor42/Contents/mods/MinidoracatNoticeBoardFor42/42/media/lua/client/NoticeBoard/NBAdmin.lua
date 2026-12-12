@@ -164,7 +164,7 @@ local function onExamples(w)
         width = math.max(width, measure(font, files[i]) + DIALOG_PAD * 2 + GAP)
     end
     local panel = w._panel
-    UI.Dialog.show({
+    w._dialog = UI.Dialog.show({
         title = getText("IGUI_MinidoracatNB_ExamplesConfirmTitle"),
         text = text,
         confirmText = getText("IGUI_MinidoracatNB_ExamplesConfirmOk"),
@@ -173,6 +173,7 @@ local function onExamples(w)
         width = math.min(width, getCore():getScreenWidth() - SCREEN_MARGIN),
         opaque = UI.CAPABILITIES.opaqueWindow == true,
         onResult = function(ok)
+            w._dialog = nil
             if ok == true and panel and panel.onExamplesLanguageSelected then
                 panel:onExamplesLanguageSelected(language)
             end
@@ -180,10 +181,25 @@ local function onExamples(w)
     })
 end
 
+-- every hide path ends here (close button, close(), Esc via framework Focus.close): an open confirm
+-- dialog belongs to this window, so it goes too, as a cancel
+local function setVisibleHook(w, visible)
+    if not visible and w._dialog and w._UI.Dialog.close then
+        w._UI.Dialog.close(w._dialog, false)
+    end
+    w._UI.Window.setVisible(w, visible)
+end
+
 local function onEscapeWindow(w)
     local Focus = w._UI.Focus
     if Focus then Focus.close(w) else w:close() end
     return true
+end
+
+-- title bar needs padding + icon + title + close button (framework Window.lua: TITLE_PAD 8, TITLE_ICON 16,
+-- close button as wide as the title bar)
+local function titleWidth(font, title)
+    return 8 + 16 + 6 + measure(font, title) + 8 + math.max(24, getTextManager():getFontHeight(font) + 10)
 end
 
 local function drawLines(self, lines, y, color, font, fontH, x)
@@ -225,8 +241,12 @@ local function create(UI, panel)
     local font = theme.font or UIFont.Small
     local canRebuild = UI.CAPABILITIES.dialog == true and UI.Dialog ~= nil
     local rowLang = { text = getText("IGUI_MinidoracatNB_AdminExamplesLang"), x = 0, y = 0 }
-    local ddLang = nil
-    local width = MIN_WIDTH
+    local title = getText("IGUI_MinidoracatNB_Admin")
+    local btnReload = UI.Button.new({ title = getText("IGUI_MinidoracatNB_Reload"), icon = "reload", theme = theme,
+        onClick = onReload })
+    local ddLang, btnExamples = nil, nil
+    -- width follows the title and the auto-width buttons too (long translations, big fonts)
+    local width = math.max(MIN_WIDTH, titleWidth(font, title), PAD * 2 + btnReload.width)
     if canRebuild then
         local options = {}
         for i = 1, #EXAMPLE_LANGS do
@@ -234,14 +254,17 @@ local function create(UI, panel)
         end
         exampleLang = exampleLang or defaultExampleLang()
         ddLang = UI.Dropdown.new({ theme = theme, options = options, selected = exampleLang, onChange = onExampleLang })
-        width = math.max(width, PAD * 2 + measure(font, rowLang.text) + GAP + ddLang.width)
+        btnExamples = UI.Button.new({ title = getText("IGUI_MinidoracatNB_Examples"), style = "danger",
+            theme = theme, onClick = onExamples })
+        width = math.max(width, PAD * 2 + measure(font, rowLang.text) + GAP + ddLang.width,
+            PAD * 2 + btnExamples.width)
     end
     width = math.min(width, getCore():getScreenWidth() - SCREEN_MARGIN)
 
     local w = UI.Window.new({ x = 0, y = 0, width = width, height = 200, theme = theme,
-        title = getText("IGUI_MinidoracatNB_Admin"), icon = "server",
-        opaque = UI.CAPABILITIES.opaqueWindow == true })
+        title = title, icon = "server", opaque = UI.CAPABILITIES.opaqueWindow == true })
     w._UI = UI
+    w.setVisible = setVisibleHook
     w._panel = panel
     local inner = width - PAD * 2
     w._rowUpdates = { text = getText("IGUI_MinidoracatNB_AdminUpdates"), x = 0, y = 0, muted = true }
@@ -260,9 +283,9 @@ local function create(UI, panel)
     w:addChild(body)
     w.body = body
 
-    w.btnReload = UI.Button.new({ title = getText("IGUI_MinidoracatNB_Reload"), icon = "reload", theme = theme,
-        target = w, onClick = onReload })
-    w:addChild(w.btnReload)
+    btnReload.target = w
+    w.btnReload = btnReload
+    w:addChild(btnReload)
     if canRebuild then
         w._rows[#w._rows + 1] = w._rowExamples
         w._rows[#w._rows + 1] = rowLang
@@ -270,9 +293,9 @@ local function create(UI, panel)
         ddLang.target = w
         w.ddLang = ddLang
         w:addChild(ddLang)
-        w.btnExamples = UI.Button.new({ title = getText("IGUI_MinidoracatNB_Examples"), style = "danger",
-            theme = theme, target = w, onClick = onExamples })
-        w:addChild(w.btnExamples)
+        btnExamples.target = w
+        w.btnExamples = btnExamples
+        w:addChild(btnExamples)
     end
     setStatusLines(w)
     return w
@@ -301,6 +324,13 @@ end
 function NBAdmin.close()
     if NBAdmin.isOpen() then
         win:close()
+    end
+end
+
+-- NBPanel:bringToTop calls this so clicking the panel does not bury the window
+function NBAdmin.raise()
+    if NBAdmin.isOpen() then
+        win:bringToTop()
     end
 end
 

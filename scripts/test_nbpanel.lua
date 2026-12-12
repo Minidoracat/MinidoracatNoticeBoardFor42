@@ -368,6 +368,7 @@ _G.NBOptions = {
         return true
     end,
     voiceActor = function() return VOICE_ACTOR.value end,
+    soundEnabled = function() return true end,
     -- 入口顯示選項預設開；入口那段測試會換掉它模擬玩家關掉
     showButton = function() return true end,
     setVoiceActor = function(actor)
@@ -1791,6 +1792,37 @@ checkEqual(pathForHome("C:/Users/SETX:1/Documents"), nil, "帶冒號的指令字
     check(toast ~= nil and toast.titleText == "[IGUI_MinidoracatNB_PanelTitle]",
         "wrapper 帶面板標題進框架 Toast")
     check(NBToast.show("") == nil, "空訊息拒絕（wrapper 前置檢查）")
+    local multi = NBToast.show({ "first", "second" })
+    check(multi ~= nil and table.concat(multi.lines, " "):find("first second", 1, true) ~= nil,
+        "陣列訊息以空白接成一段交給框架（框架折行不認換行字元）")
+    -- 避開區：面板開著且展開時回標題列＋工具列的矩形；收合、關著、沒建立時不避
+    -- 上面的 _resetForTests 清掉了登記：重新載入 wrapper，攔下它登記的函式
+    local avoidFn = nil
+    local savedSetAvoid = FWToast.setAvoid
+    FWToast.setAvoid = function(owner, fn)
+        if owner == "noticeboard" then avoidFn = fn end
+    end
+    dofile(MEDIA_LUA .. "client/NoticeBoard/NBToast.lua")
+    FWToast.setAvoid = savedSetAvoid
+    check(avoidFn ~= nil, "NBToast 向框架登記避開公告欄")
+    if avoidFn then
+        local savedInstance = NBPanel.instance
+        local fake = { isCollapsed = false, contentY = 50,
+            getIsVisible = function() return true end,
+            getAbsoluteX = function() return 10 end, getAbsoluteY = function() return 20 end,
+            getWidth = function() return 800 end }
+        NBPanel.instance = fake
+        local ax, ay, aw, ah = avoidFn()
+        check(ax == 10 and ay == 20 and aw == 800 and ah == 50, "面板展開時避開標題列＋工具列")
+        fake.isCollapsed = true
+        check(avoidFn() == nil, "收合時不避")
+        fake.isCollapsed = false
+        fake.getIsVisible = function() return false end
+        check(avoidFn() == nil, "關著時不避")
+        NBPanel.instance = nil
+        check(avoidFn() == nil, "面板沒建立時不避")
+        NBPanel.instance = savedInstance
+    end
     patches = {}
     -- 進場第 110ms（ENTER 250ms）：框架 rev 21 起從定位點（x=1802-W，moodle 欄與 Dock 格左邊）右邊 40px 滑進來，
     -- 走了 0.44、alpha 0.44。框架 rev 29 起 W 跟字高放大（字高 stub 18 → 354），舊框架固定 300
@@ -2550,13 +2582,84 @@ end)()
     checkEqual(scrollY, 0, "從頭閱讀：捲回開頭")
     check(panel.updatedFileId == nil and not panel:isShowingUpdate(), "從頭閱讀：更新列消失")
     checkEqual(panel:bodyTopHeight(), panel:breadcrumbHeight(), "從頭閱讀：帶狀區只剩麵包屑")
-    panel.getIsVisible = function() return false end
+    -- 更新列亮著時再點一次同一篇（或「下一則未讀」繞回自己）：一樣算從頭讀，捲回開頭
+    scrollY = -500
+    panel:setSnapshot(snapshot, nil, { rule2 = true })
+    READ_MARKS = {}
+    panel:selectFile("rule2", true)
+    check(READ_MARKS[1] == "rule2" and panel.updatedFileId == nil, "重選更新中的這篇：標已讀、更新列消失")
+    checkEqual(scrollY, 0, "重選更新中的這篇：捲回開頭（不停在舊版的位置）")
+    -- 已讀存不下來：更新列留著，從頭閱讀可以再試
+    scrollY = -500
+    panel:setSnapshot(snapshot, nil, { rule2 = true })
+    local realMarkRead = NBClient.markRead
+    NBClient.markRead = function() return false end
+    panel:onReadFromTop()
+    check(panel:isShowingUpdate(), "已讀存檔失敗：更新列不消失")
+    NBClient.markRead = realMarkRead
+    panel:onReadFromTop()
+    check(not panel:isShowingUpdate(), "再按一次從頭閱讀：存成功才清掉")
+    -- 收合中被更新：看不到內文，跟關著一樣不標已讀；展開就看到更新列
+    panel.isCollapsed = true
+    READ_MARKS = {}
+    panel:setSnapshot(snapshot, nil, { rule2 = true })
+    check(#READ_MARKS == 0 and panel:isShowingUpdate(), "收合時被更新：不標已讀、更新列留著")
+    panel.isCollapsed = false
+    -- 換語言（changed = nil）：舊語言的更新提示不帶到新內容
+    panel:setSnapshot(snapshot, nil, nil)
+    check(panel.updatedFileId == nil and not panel:isShowingUpdate(), "換語言：更新提示清掉")
+    -- 面板關著時被更新：不標已讀；打開時才算讀過，並從開頭顯示新內容
+    local shown = false
+    panel.getIsVisible = function() return shown end
     scrollY = -500
     READ_MARKS = {}
     panel:setSnapshot(snapshot, nil, { rule2 = true })
     checkEqual(#READ_MARKS, 0, "面板關著時被更新：不標已讀（打開才算讀過）")
-    checkEqual(scrollY, 0, "面板關著時被更新：內文回到開頭")
+    check(panel.updatedFileId == "rule2", "面板關著時被更新：記著這篇被更新")
+    shown = true
+    panel:setVisible(true)
+    checkEqual(READ_MARKS[1], "rule2", "打開面板：標成已讀")
+    check(panel.updatedFileId == nil, "打開面板：更新提示清掉")
+    checkEqual(scrollY, 0, "打開面板：從開頭顯示新內容")
+    panel.getIsVisible = nil
     READ_MARKS = {}
+
+    -- 經 onContentReady 的整條路（handleContentReady）：首次載入與換語言不算更新，內容變了才算
+    do
+        local savedInstance, savedSession = NBPanel.instance, NBPanel.session
+        local savedSwitch = NBClient.consumeLanguageSwitch
+        local switched = false
+        NBClient.consumeLanguageSwitch = function()
+            local value = switched
+            switched = false
+            return value
+        end
+        panel = newSidebarPanel()
+        panel.getIsVisible = function() return true end
+        NBPanel.instance = panel
+        NBPanel.session = { startedAtMs = 0, waiting = false, timedOut = false, contentReceived = false,
+            hashes = {}, imageReadyVersion = 0 }
+        NBPanel.onContentReady(snapshot)
+        panel:selectFile("rule2", true)
+        check(panel.updatedFileId == nil, "onContentReady 首次載入：不算更新")
+        local edited = { sid = "s", categories = snapshot.categories, files = {} }
+        for index = 1, #snapshot.files do
+            local source = snapshot.files[index]
+            edited.files[index] = { id = source.id, title = source.title, category = source.category,
+                h = source.h, content = source.content }
+        end
+        edited.files[3].h, edited.files[3].content = "rule2-v2", "# Base rules v2"
+        READ_MARKS = {}
+        NBPanel.onContentReady(edited)
+        check(panel:isShowingUpdate() and #READ_MARKS == 0, "onContentReady：正在看的這篇內容變了就亮更新列")
+        switched = true
+        NBPanel.onContentReady(snapshot)
+        check(panel.updatedFileId == nil and not panel:isShowingUpdate(),
+            "onContentReady 換語言：舊語言的更新提示清掉")
+        NBPanel.instance, NBPanel.session = savedInstance, savedSession
+        NBClient.consumeLanguageSwitch = savedSwitch
+        READ_MARKS = {}
+    end
 
     -- 側欄幾何：min(floor(width*0.32), 320)；<640 強制收合，所以最窄是 204
     panel = newSidebarPanel()
@@ -3681,6 +3784,29 @@ end)()
     _G.NBSettings, _G.NBAdmin = nil, nil
     check(pcall(panel.setVisible, panel, false), "closing the panel works without the side windows")
 
+    -- 收合不經 setVisible：update 進入收合時關一次兩個視窗；點面板（bringToTop）把開著的視窗提到它之上
+    closed = {}
+    _G.NBSettings = { close = function() closed[#closed + 1] = "settings" end,
+        raise = function() closed[#closed + 1] = "raise-settings" end }
+    _G.NBAdmin = { close = function() closed[#closed + 1] = "admin" end,
+        raise = function() closed[#closed + 1] = "raise-admin" end }
+    panel.getIsVisible = function() return true end
+    panel.isCollapsed = false
+    panel:update()
+    panel.isCollapsed = true
+    panel:update()
+    panel:update()
+    checkEqual(table.concat(closed, ","), "settings,admin", "collapsing closes both side windows once")
+    panel.isCollapsed = false
+    panel:update()
+    closed = {}
+    panel:bringToTop()
+    checkEqual(table.concat(closed, ","), "raise-settings,raise-admin",
+        "raising the panel raises the side windows after it")
+    _G.NBSettings, _G.NBAdmin = nil, nil
+    check(pcall(panel.bringToTop, panel), "raising works without the side windows")
+    panel.getIsVisible = nil
+
     -- Java visibility changes do not call NBPanel:setVisible.
     local visible = true
     panel.getIsVisible = function() return visible end
@@ -4084,9 +4210,19 @@ end
     checkEqual(panel.navUnreadAllX, nil, "導覽列放不下「全部未讀」時不畫，不壓到下一則")
     summary = {}
     panel:drawSearchStrip()
-    check(summary[1] and summary[1].text:find("[IGUI_MinidoracatNB_SearchActive", 1, true) == 1
+    check(summary[1] and summary[1].text:find("[IGUI_Mini", 1, true) == 1
         and summary[1].x > 319 and summary[1].x + 8 * #summary[1].text <= panel.searchPrevHitButton.x,
         "搜尋列從內文左緣寫「搜尋：查詢字」，截在上一筆鈕前面")
+    check(summary[2] and summary[2].text ~= ""
+        and summary[2].x + 8 * #summary[2].text <= panel.searchPrevHitButton.x,
+        "筆數狀態也在搜尋列上、不超過上一筆鈕")
+    -- 長查詢字（貼上一大段）：狀態仍留在列上，不被查詢字整段擠掉
+    panel:setSearchQuery(string.rep("x", 3000))
+    summary = {}
+    panel:drawSearchStrip()
+    check(summary[2] and summary[2].text:find("[IGUI_Mini", 1, true) == 1,
+        "長查詢字：筆數狀態照樣顯示（只截短不消失）")
+    panel:setSearchQuery("notice")
     click(panel.navNextButton)
     checkEqual(panel.selectedFileId, "n3", "搜尋中的下一則＝第一筆命中")
     checkEqual(panel.navPositionText, "[IGUI_MinidoracatNB_NavPosition:1,2]", "位置字的分母換成命中數")

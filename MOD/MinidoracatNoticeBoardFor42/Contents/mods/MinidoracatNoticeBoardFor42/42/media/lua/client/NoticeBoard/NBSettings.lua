@@ -67,6 +67,24 @@ local function toast(key)
     NBToast.show(getText(key))
 end
 
+-- title bar needs padding + icon + title + close button (framework Window.lua: TITLE_PAD 8, TITLE_ICON 16,
+-- close button as wide as the title bar)
+local function titleWidth(font, title)
+    return 8 + 16 + 6 + measure(font, title) + 8 + math.max(24, getTextManager():getFontHeight(font) + 10)
+end
+
+-- the actor dropdown is blank (placeholder: the plain chime) while no voice plays, so picking any actor
+-- is a change and switches the voice back on
+local function actorSelection()
+    return Client.getVoiceLanguagePreference() ~= "chime" and Options.voiceActor() or nil
+end
+
+-- controls show what actually applied: a failed write may not have changed the option at all
+local function syncVoice(w)
+    w.ddLang:setSelected(Client.getVoiceLanguagePreference(), true)
+    w.ddActor:setSelected(actorSelection(), true)
+end
+
 local function previewVoice()
     if NBPanel and NBPanel.previewVoice then
         NBPanel.previewVoice()
@@ -135,6 +153,7 @@ local function commitVolume(w, preview)
     w._volumeAt = nil
     if not Options.setVolumePercent(w.volume:getValue(), true) then
         toast("IGUI_MinidoracatNB_VolumeSaveFailed")
+        w.volume:setValue(Options.volumePercent(), true)
     end
     if preview then
         previewVoice()
@@ -144,12 +163,14 @@ end
 local function onSound(w, checked)
     if not Options.setSoundEnabled(checked) then
         toast("IGUI_MinidoracatNB_SettingSaveFailed")
+        w.cbSound:setChecked(Options.soundEnabled(), true)
     end
     refreshMute(w)
 end
 
 local function onVoiceLanguage(w, code)
     Client.setVoiceLanguagePreference(code) -- a failed save is reported by NBClient's status event
+    syncVoice(w)
     previewVoice()
 end
 
@@ -160,8 +181,8 @@ local function onVoiceActor(w, actor)
     -- picking a voice means wanting to hear it: leave the plain chime for "auto" (same as NBPanel's menu)
     if Client.getVoiceLanguagePreference() == "chime" then
         Client.setVoiceLanguagePreference("auto")
-        w.ddLang:setSelected(Client.getVoiceLanguagePreference(), true)
     end
+    syncVoice(w)
     previewVoice()
 end
 
@@ -177,6 +198,7 @@ end
 local function onShowButton(w, checked)
     if not Options.setShowButton(checked) then
         toast("IGUI_MinidoracatNB_SettingSaveFailed")
+        w.cbButton:setChecked(Options.showButton(), true)
     end
 end
 
@@ -254,21 +276,24 @@ local function create(UI, panel)
     local ddLang = UI.Dropdown.new({ theme = theme, options = langOptions, onChange = onVoiceLanguage,
         selected = Client.getVoiceLanguagePreference() })
     local ddActor = UI.Dropdown.new({ theme = theme, options = actorOptions, onChange = onVoiceActor,
-        selected = Options.voiceActor() })
+        selected = actorSelection(), placeholder = NBPanel.voiceChoiceLabel("chime") })
+    local btnReset = UI.Button.new({ title = getText("IGUI_MinidoracatNB_ResetSize"), theme = theme,
+        onClick = onResetSize })
+    local title = getText("IGUI_MinidoracatNB_SettingsTitle")
 
     -- width follows the widest string (translations), inside the screen
     local labelW = math.max(measure(font, rowLang.text), measure(font, rowActor.text), measure(font, volumeLabel))
     local ddW = math.max(ddLang.width, ddActor.width)
     local width = math.max(MIN_WIDTH, PAD * 2 + labelW + GAP + ddW,
-        PAD * 2 + TOGGLE_RESERVE + math.max(measure(font, soundLabel), measure(font, buttonLabel)))
+        PAD * 2 + TOGGLE_RESERVE + math.max(measure(font, soundLabel), measure(font, buttonLabel)),
+        PAD * 2 + btnReset.width, titleWidth(font, title))
     width = math.min(width, getCore():getScreenWidth() - SCREEN_MARGIN)
     ddW = math.min(ddW, width - PAD * 2)
     ddLang:setWidth(ddW)
     ddActor:setWidth(ddW)
 
     local w = UI.Window.new({ x = 0, y = 0, width = width, height = 200, theme = theme,
-        title = getText("IGUI_MinidoracatNB_SettingsTitle"), icon = "settings",
-        opaque = UI.CAPABILITIES.opaqueWindow == true })
+        title = title, icon = "settings", opaque = UI.CAPABILITIES.opaqueWindow == true })
     w._UI = UI
     w.setVisible = setVisibleHook
     w._panel = panel
@@ -298,8 +323,8 @@ local function create(UI, panel)
         theme = theme, target = w, onChange = onVolume })
     w.cbButton = UI.Checkbox.new({ width = inner, label = buttonLabel, checked = Options.showButton(),
         theme = theme, target = w, onChange = onShowButton })
-    w.btnReset = UI.Button.new({ title = getText("IGUI_MinidoracatNB_ResetSize"), theme = theme,
-        target = w, onClick = onResetSize })
+    btnReset.target = w
+    w.btnReset = btnReset
     w:addChild(w.cbSound)
     w:addChild(ddLang)
     w:addChild(ddActor)
@@ -333,6 +358,13 @@ end
 function NBSettings.close()
     if NBSettings.isOpen() then
         win:close()
+    end
+end
+
+-- NBPanel:bringToTop calls this so clicking the panel does not bury the window
+function NBSettings.raise()
+    if NBSettings.isOpen() then
+        win:bringToTop()
     end
 end
 
