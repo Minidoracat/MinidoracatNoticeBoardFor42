@@ -2629,7 +2629,8 @@ function NBPanel:onSearchEnter()
     if position == 0 then
         nextPosition = step > 0 and 1 or #order
     else
-        nextPosition = (position - 1 + step) % #order + 1
+        -- Kahlua 的 % 向 0 截斷：第一份按 Shift+Enter 時被除數是 -1，先 +#order 才會繞回最後一份。
+        nextPosition = (position - 1 + step + #order) % #order + 1
     end
     local fileId = order[nextPosition]
     if fileId ~= self.selectedFileId then
@@ -2988,7 +2989,7 @@ function NBPanel:nextUnread()
     local count = #order
     local start = positionIn(order, self.selectedFileId)
     for offset = 1, count do
-        local fileId = order[(start + offset - 1) % count + 1]
+        local fileId = order[(start + offset - 1) % count + 1] -- kahlua-mod-ok: start >= 0、offset >= 1，被除數非負
         if Client.isUnread(fileId) then
             return self:revealFile(fileId, true)
         end

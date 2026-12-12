@@ -2847,6 +2847,22 @@ end)()
     checkEqual(navPanel.selectedFileId, "long", "命中公告只有一份：走到頭留在這份")
     checkEqual(navPanel.searchHitIndex, 1, "走到頭繞回第一筆")
 
+    -- Shift+Enter：第一份的第一筆往前，繞回最後一份的最後一筆。
+    local backPanel = newPanel({ sid = "s", files = {
+        file("first", "First", "", "needle"),
+        file("last", "Last", "", "needle\n\nneedle"),
+    } })
+    typeQuery(backPanel, "needle")
+    checkEqual(backPanel.selectedFileId, "first", "前提：打字後停在第一份")
+    checkEqual(#backPanel.searchHits, 1, "前提：第一份只有一筆命中")
+    local savedKeyboard = rawget(_G, "Keyboard")
+    _G.Keyboard = { KEY_LSHIFT = 42, KEY_RSHIFT = 54, isKeyDown = function() return true end }
+    backPanel:onSearchEnter()
+    _G.Keyboard = savedKeyboard
+    checkEqual(backPanel.selectedFileId, "last", "第一份往前繞回最後一份")
+    checkEqual(backPanel.searchHitIndex, #backPanel.searchHits, "往前換公告停在最後一筆")
+    checkEqual(backPanel.searchHitIndex, 2, "前提：最後一份有兩筆命中")
+
     -- Esc：清空搜尋、離開輸入框；其他交給 onOtherKey 的鍵（Tab）不動搜尋。
     navPanel.searchEntry:focus()
     navPanel:onSearchOtherKey(15)
