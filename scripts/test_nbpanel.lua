@@ -3834,9 +3834,11 @@ end)()
     -- 未釘選自動收合（原版 onMouseMoveOutside）：設定／管理視窗開著時滑鼠在面板外不收合，都關了才收
     do
         -- harness 的基底沒有這個方法：照原版 ISCollapsableWindow.lua:237-245 的累加與門檻放一個替身
+        -- （step＝multiplier／trueMultiplier／0.8，快轉時一次就超過 20）
+        local step = 1
         ISCollapsableWindowJoypad.onMouseMoveOutside = function(self)
             if not self.pin and self:getMouseX() < 0 then
-                self.collapseCounter = self.collapseCounter + 1
+                self.collapseCounter = self.collapseCounter + step
                 if self.collapseCounter > 20 and not self.isCollapsed then
                     self.isCollapsed = true
                 end
@@ -3848,6 +3850,10 @@ end)()
         panel.getMouseX = function() return -5 end
         for _ = 1, 30 do panel:onMouseMoveOutside(1, 0) end
         checkEqual(panel.isCollapsed, false, "設定視窗開著：滑鼠移到面板外不自動收合")
+        step = 80
+        panel:onMouseMoveOutside(1, 0)
+        check(panel.isCollapsed == false and panel.pin == false, "快轉中一次加超過門檻也不收合，釘選狀態照舊")
+        step = 1
         settingsOpen = false
         for _ = 1, 30 do panel:onMouseMoveOutside(1, 0) end
         checkEqual(panel.isCollapsed, true, "視窗都關了：照原版自動收合")
@@ -4286,6 +4292,22 @@ end
         check(status == "[IGUI_MinidoracatNB_SearchHitPosition:" .. index .. "," .. total .. "]"
             or status == index .. "/" .. total, "長查詢字：第幾筆與共幾筆都完整（" .. status .. "）")
         check(summary[2] and summary[2].x + 8 * #status <= panel.searchPrevHitButton.x, "狀態不壓上一筆鈕")
+        -- 極窄：連省略號都放不下的那段不畫，畫出來的字都不壓到上一筆鈕；放得下 N/M 時它完整
+        local savedPrevX, textX = panel.searchPrevHitButton.x, summary[1].x
+        for _, room in ipairs({ 70, 12 }) do
+            panel.searchPrevHitButton.x = textX + room
+            panel.searchStripCache = nil
+            summary = {}
+            panel:drawSearchStrip()
+            for _, drawn in ipairs(summary) do
+                check(drawn.x + 8 * #drawn.text <= panel.searchPrevHitButton.x,
+                    "寬 " .. room .. "：「" .. drawn.text .. "」不壓上一筆鈕")
+            end
+            if room == 70 then
+                checkEqual(panel.searchStripCache.status, index .. "/" .. total, "寬 70：N/M 完整")
+            end
+        end
+        panel.searchPrevHitButton.x = savedPrevX
         panel.searchDisplayQuery = "notice"
         panel.searchStripCache = nil
     end

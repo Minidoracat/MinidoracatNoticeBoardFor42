@@ -417,11 +417,16 @@ do
     -- Toggle UI 把視窗一起藏起來（不經 setVisible）：面板的收尾呼叫 settle，補存不試聽；介面回來也不試聽
     NBSettings.toggle(panel, nil)
     w = added[#added]
+    frame(w)
+    local slider = w.volume._slider
+    slider:onMouseDown(1, 1) -- 按住滑桿沒放就 Toggle UI
+    check(slider._drag == true, "前提：滑桿拖曳中")
     local saves5, previews5 = saves, calls.previews
     w.volume:setValue(55)
     w.getIsVisible = function() return false end
     NBSettings.settle()
     checkEqual(saves, saves5 + 1, "Toggle UI 藏起來時補存一次")
+    check(not slider._drag and w.volume:isEnabled(), "藏起來時放掉拖曳（藏著收不到放開），滑桿仍可用")
     check(ini.sound_volume:find("|55$") ~= nil and calls.previews == previews5, "補存 55、不試聽")
     w.getIsVisible = nil
     nowMs = nowMs + 400

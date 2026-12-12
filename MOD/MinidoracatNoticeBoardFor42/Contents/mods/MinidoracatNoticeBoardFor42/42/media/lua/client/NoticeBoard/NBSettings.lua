@@ -280,7 +280,8 @@ local function create(UI, panel)
     -- picking the shown voice again saves and plays it again (retries a failed save, as the toast says);
     -- the framework skips same-value picks without calling onChange
     local pickActor = ddActor.setSelected
-    ddActor.setSelected = function(dd, id, silent)
+    ddActor.setSelected = function(dd, id, ...)
+        local silent = ... -- picks omit it: varargs, not a fixed slot Kahlua may leave stale
         if not silent and id ~= nil and id == dd:getSelected() and dd.target then
             onVoiceActor(dd.target, id)
             return
@@ -368,7 +369,15 @@ end
 -- Toggle UI hides this window without setVisible (ISUIHandler.setVisibleAllUI), so the hook never runs:
 -- NBPanel's hide path calls this to save an unsettled volume now instead of playing it when the UI returns
 function NBSettings.settle()
-    if win and win._volumeAt then
+    if not win then
+        return
+    end
+    -- a hidden window gets no mouse-up: drop a held slider drag so moving the mouse later changes nothing
+    if win.volume:isEnabled() then
+        win.volume:setEnabled(false)
+        win.volume:setEnabled(true)
+    end
+    if win._volumeAt then
         commitVolume(win, false)
     end
 end

@@ -3324,6 +3324,15 @@ function NBPanel:layoutBodyStrip()
     readButton:setVisible(self:isShowingUpdate())
 end
 
+-- truncateToWidth 在寬度連省略號都放不下時仍回 "..."；搜尋列右邊緊貼上一筆鈕，這時改成不畫
+local function fitSearchStrip(text, width)
+    local fitted = truncateToWidth(text, UIFont.NewSmall, width)
+    if getTextManager():MeasureStringX(UIFont.NewSmall, fitted) > width then
+        return ""
+    end
+    return fitted
+end
+
 -- 內文的搜尋列：「搜尋：查詢字」＋本篇第幾筆（本篇沒有／一則都沒有），右邊是上一筆、下一筆、清除搜尋。
 -- 字串只在查詢、筆數或寬度變了才重排，每幀不配置。
 function NBPanel:drawSearchStrip()
@@ -3362,9 +3371,10 @@ function NBPanel:drawSearchStrip()
             end
             activeWidth = math.max(0, available - statusWidth)
         end
-        local active = truncateToWidth(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
-            UIFont.NewSmall, activeWidth)
-        local offset = getTextManager():MeasureStringX(UIFont.NewSmall, active) + SEARCH_ICON_GAP * 2
+        local active = fitSearchStrip(getText("IGUI_MinidoracatNB_SearchActive", self.searchDisplayQuery),
+            activeWidth)
+        local offset = active == "" and 0
+            or getTextManager():MeasureStringX(UIFont.NewSmall, active) + SEARCH_ICON_GAP * 2
         local rest = available - offset
         cache = {
             query = self.searchDisplayQuery,
@@ -3374,7 +3384,7 @@ function NBPanel:drawSearchStrip()
             width = available,
             active = active,
             statusOffset = offset,
-            status = rest > 0 and truncateToWidth(status, UIFont.NewSmall, rest) or "",
+            status = fitSearchStrip(status, rest),
         }
         self.searchStripCache = cache
     end
@@ -3710,13 +3720,19 @@ function NBPanel:bringToTop()
 end
 
 -- 未釘選時原版在滑鼠移出後累加 collapseCounter 自動收合（ISCollapsableWindow.lua:237-245），收合又會
--- 關掉設定／管理視窗與確認框：它們開著時，滑鼠移到它們上面操作不算離開面板
+-- 關掉設定／管理視窗與確認框：它們開著時，滑鼠移到它們上面操作不算離開面板。只歸零計數擋不住快轉
+-- （一次就加超過門檻），所以這次呼叫暫時當成釘選，拖曳等其他處理照原版
 function NBPanel:onMouseMoveOutside(dx, dy)
-    if (NBSettings and NBSettings.isOpen and NBSettings.isOpen())
-        or (NBAdmin and NBAdmin.isOpen and NBAdmin.isOpen()) then
+    local hold = not self.pin and ((NBSettings and NBSettings.isOpen and NBSettings.isOpen())
+        or (NBAdmin and NBAdmin.isOpen and NBAdmin.isOpen()))
+    if hold then
+        self.pin = true
         self.collapseCounter = 0
     end
     ISCollapsableWindowJoypad.onMouseMoveOutside(self, dx, dy)
+    if hold then
+        self.pin = false
+    end
 end
 
 -- 預設尺寸抽成共用函式：開窗與「恢復預設大小」必須用同一份計算，
