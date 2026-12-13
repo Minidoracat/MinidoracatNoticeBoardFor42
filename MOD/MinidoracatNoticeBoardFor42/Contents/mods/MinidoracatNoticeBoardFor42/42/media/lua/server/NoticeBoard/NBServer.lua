@@ -11,6 +11,7 @@ end
 local Core = NBCore
 local Image = NBImage
 local Reader = NBReader
+local Storage = NBStorage
 if not Core or not Image or not Reader then
     error("NoticeBoard shared modules failed to load")
 end
@@ -26,7 +27,7 @@ end
 
 local LOG_NAME = "MinidoracatNoticeBoardFor42"
 local LOG_PREFIX = "[MinidoracatNoticeBoardFor42]"
--- 全部收進 NoticeBoard/ 底下，不要散在 Zomboid/Lua/ 根目錄。
+-- 全部收進本 MOD 的 NoticeBoard/ 底下。
 -- 放在 NoticeBoard/ 根層是安全的：掃描只列舉 NoticeBoard/<LANG>/，從不列舉根層。
 local SERVER_ID_FILE = Reader.NOTICE_ROOT .. getFileSeparator() .. "serverid.txt"
 local REQUEST_COOLDOWN_MS = 10000
@@ -62,7 +63,9 @@ local WELCOME_FALLBACK = [[# Welcome to the Notice Board
 Edit this file to publish your own notice.
 
 - One file becomes one item in the notice list.
-- Put files in Zomboid/Lua/NoticeBoard/<LANG>/ or a declared category folder.
+- Put files in NoticeBoard/<LANG>/ or a declared category folder.
+- 42.23: mod_storage/minidoracatnoticeboardfor42/NoticeBoard/ under your cachedir.
+- 42.22: Lua/NoticeBoard/ under your cachedir.
 ]]
 
 -- 範例包（admin 面板「重建範例」按鈕）：把 MOD 內建的範例公告**直接寫進 live tree**
@@ -213,23 +216,31 @@ local function closeReader(reader)
     end
 end
 
-local function readServerId()
-    local reader = nil
-    local ok, sid = pcall(function()
-        reader = getFileReader(SERVER_ID_FILE, false)
-        if not reader then
-            return nil
+local function readSingleLine(path, allowWhitespace)
+    local reader
+    local ok, value = pcall(function()
+        reader = Storage.reader(path)
+        if not reader then return nil end
+        if allowWhitespace then
+            local mode
+            local line = Storage.firstLine(reader)
+            while line ~= nil do
+                local value = string.match(line, "^%s*(.-)%s*$")
+                if value ~= "" then
+                    if mode then error("expected one nonempty line") end
+                    mode = value
+                end
+                line = Storage.line(reader:readLine())
+            end
+            return mode
         end
-        local value = reader:readLine()
-        reader:close()
-        reader = nil
-        return value
+        local line = Storage.line(reader:readLine())
+        if not line or Storage.line(reader:readLine()) ~= nil then error("expected one line") end
+        return line
     end)
     closeReader(reader)
-    if not ok then
-        return nil, tostring(sid)
-    end
-    return sid, nil
+    if not ok then return nil, tostring(value) end
+    return value, nil
 end
 
 local function validServerId(sid)
@@ -253,55 +264,10 @@ local function generateServerId()
         .. Core.djb2Hex(seed .. ":4")
 end
 
-local function writeServerId(sid)
-    local writer = nil
-    local ok, writeError = pcall(function()
-        writer = getFileWriter(SERVER_ID_FILE, true, false)
-        if not writer then
-            error("getFileWriter returned nil")
-        end
-        writer:write(sid .. "\n")
-        writer:close()
-        writer = nil
-    end)
-    if writer then
-        pcall(function()
-            writer:close()
-        end)
-    end
-    if not ok then
-        return false, tostring(writeError)
-    end
-    return true, nil
-end
-
-local function loadOrCreateServerId()
-    if not isServer() then
-        return "SP"
-    end
-
-    local sid, readError = readServerId()
-    if validServerId(sid) then
-        return sid
-    end
-    if readError then
-        logLine("server id read failed: " .. safeLogValue(readError))
-    elseif sid ~= nil then
-        logLine("invalid persisted server id; generating a replacement")
-    end
-
-    sid = generateServerId()
-    local written, writeError = writeServerId(sid)
-    if not written then
-        logLine("server id persistence failed: " .. safeLogValue(writeError))
-    end
-    return sid
-end
-
 local function writeTextFile(path, content)
     local writer = nil
     local ok, writeError = pcall(function()
-        writer = getFileWriter(path, true, false)
+        writer = Storage.writer(path)
         if not writer then
             error("getFileWriter returned nil")
         end
@@ -322,13 +288,14 @@ local function writeTextFile(path, content)
     -- 唯一能分辨真的落地與 pcall 假成功的方法。readLine 會吃掉最後一個換行，故期望值同樣移除。
     local reader = nil
     local verifyOk, actual = pcall(function()
-        reader = getFileReader(path, false)
+        if not Storage.present(path, false) then error("write target missing") end
+        reader = Storage.reader(path)
         if not reader then
             error("verify reader returned nil")
         end
         local lines = {}
         while true do
-            local line = reader:readLine()
+            local line = Storage.line(reader:readLine())
             if line == nil then
                 break
             end
@@ -349,12 +316,68 @@ local function writeTextFile(path, content)
     return true, nil
 end
 
+local function loadOrCreateServerId()
+    if not isServer() then return "SP" end
+    local sid, err = readSingleLine(SERVER_ID_FILE, false)
+    if validServerId(sid) then return sid end
+    if err or sid ~= nil then
+        logLine("server id unreadable or invalid; preserved: " .. safeLogValue(err or "invalid format", LOG_VALUE_LIMIT))
+        return nil
+    end
+    sid = generateServerId()
+    local written, writeError = writeTextFile(SERVER_ID_FILE, sid .. "\n")
+    if written then return sid end
+    logLine("server id persistence failed: " .. safeLogValue(writeError, LOG_VALUE_LIMIT))
+    return nil
+end
+
+-- 只把管理員維護的內容算成公告樹。SP/合作模式的玩家設定、SID、快取不代表已搬完。
+local BOARD_MODE = Reader.NOTICE_ROOT .. getFileSeparator() .. "storage.ini"
+local function hasBoard(legacy)
+    local root = Reader.NOTICE_ROOT .. getFileSeparator()
+    if Storage.present(root .. Reader.CATEGORY_FILE, legacy)
+        or Storage.present(IMAGE_DIR, legacy) then return true end
+    local codes = Reader.getLanguageCodes()
+    for i = 1, #codes do
+        if Storage.present(root .. codes[i], legacy) then return true end
+    end
+    return false
+end
+
+local function selectBoard(polling)
+    -- compat-4222: 穩定後刪舊版單根初始化，保留 RC4 升級讀舊樹。
+    if getModStorage == nil then return "single", true end
+    if Storage.present(BOARD_MODE, false) then
+        local mode, err = readSingleLine(BOARD_MODE, true)
+        if mode ~= "private" or not Storage.present(BOARD_MODE, false) then
+            error("check NoticeBoard/storage.ini before enabling this board: " .. (err or "expected private"))
+        end
+        return "private", false
+    end
+    local current = hasBoard(false)
+    if polling or hasBoard(true) then
+        if not current then return "legacy", false end
+        -- 即使下次啟動時新目錄已刪空，也不能退回重播舊文。
+        local saved, err = writeTextFile(BOARD_MODE, "conflict\n")
+        if not saved then logLine("cannot record storage conflict: " .. safeLogValue(err, LOG_VALUE_LIMIT)) end
+        error("mixed notice roots; back up and reconcile both trees before setting storage.ini to private")
+    end
+    local saved, err = writeTextFile(BOARD_MODE, "private\n")
+    if not saved then error("cannot verify storage.ini: " .. tostring(err)) end
+    return "private", not current
+end
+
 -- 「這個路徑上確定沒有檔案」。**探測失敗一律回 false**：分不清「不存在」與「讀不到」時，
 -- 不寫才不會蓋掉服主已經放在那裡的內容。所有 ensure*（只在檔案不存在時建立）共用這一支。
 local function isFileAbsent(path)
+    if getModStorage ~= nil then
+        local ok, exists = pcall(Storage.present, path, false)
+        return ok and not exists
+    end
+    -- compat-4222: 穩定後刪舊 reader 探測，保留私根存在性檢查。
     local reader = nil
     local probeOk = pcall(function()
-        reader = getFileReader(path, false)
+        reader = Storage.reader(path)
     end)
     closeReader(reader)
     return probeOk and reader == nil
@@ -377,7 +400,7 @@ local function readModAsset(path)
         end
         local lines = {}
         while true do
-            local line = reader:readLine()
+            local line = Storage.line(reader:readLine())
             if line == nil then
                 break
             end
@@ -537,6 +560,11 @@ local examplePackManifest = Core.examplePackFiles
 -- 還原成出貨版本並立刻生效」。安全邊界是「只碰這 5 個固定相對路徑」——另一個語系的目錄、
 -- images/、以及服主自己新增的公告檔全部不在其中。
 local function writeExamplePack(language)
+    if getModStorage ~= nil and Storage.board ~= "private" then
+        logLine(Storage.board == "legacy" and "examples blocked: migrate Lua/NoticeBoard before rebuilding"
+            or "examples blocked: check NoticeBoard/storage.ini and the startup log")
+        return BOARD_MODE
+    end
     local files = examplePackManifest(language)
     local contents = {}
     local index
@@ -653,7 +681,7 @@ end
 
 local function listImageNames()
     local ok, files = pcall(function()
-        return listFilesInZomboidLuaDirectory(IMAGE_DIR)
+        return Storage.list(IMAGE_DIR)
     end)
     if not ok then
         return nil, tostring(files)
@@ -663,13 +691,17 @@ local function listImageNames()
     end
 
     local names = {}
+    local aliases = Storage.board == "private" and {} or nil
     local index
     for index = 0, files:size() - 1 do
         local name = files:get(index)
-        if Image.isValidName(name) then
-            names[#names + 1] = name
-        elseif type(name) == "string" and string.match(string.lower(name), "%.png$") then
-            addImageIssue("img-invalid-name", name, nil)
+        if type(name) == "string" and string.match(string.lower(name), "%.png$")
+            and Storage.listed(IMAGE_DIR, name, aliases) then
+            if Image.isValidName(name) and Storage.validName(name) then
+                names[#names + 1] = name
+            else
+                addImageIssue("img-invalid-name", name, nil)
+            end
         end
     end
     Core.sortSafe(names)
@@ -698,6 +730,21 @@ local function closeImageJob(job)
         end)
         job.input = nil
     end
+    if job and job.confirm then
+        pcall(function() job.confirm:close() end)
+        job.confirm = nil
+    end
+end
+
+local function pauseBoard(reason)
+    local state = NBServer.state
+    Storage.board = "blocked"
+    state.started = false
+    closeImageJob(state.imageJob)
+    state.imageJob = nil
+    state.imageQueue = {}
+    logLine("notice updates paused; check storage and restart: " .. safeLogValue(reason, LOG_VALUE_LIMIT))
+    return false
 end
 
 local function recomputeImageTotal()
@@ -721,10 +768,10 @@ end
 local function imageFileSize(name)
     local input = nil
     local ok, size = pcall(function()
-        input = getFileInput(imagePath(name))
-        if not input then
-            return nil
-        end
+        local path = imagePath(name)
+        if not Storage.published(path) then return nil end
+        input = Storage.input(path)
+        if not input or not Storage.published(path) then return nil end
         return input:available()
     end)
     if input then
@@ -887,7 +934,7 @@ local function scanImages(forceAll)
         end
     end
 
-    if forceAll then
+    if forceAll or (state.imageJob and not present[state.imageJob.name]) then
         closeImageJob(state.imageJob)
         state.imageJob = nil
     end
@@ -960,57 +1007,53 @@ local function startNextImageJob()
         local name = table.remove(state.imageQueue, 1)
         if rawget(state.imageEntries, name) == nil then
             opens = opens + 1
-            local input = nil
+            local input, confirm
             local ok, size = pcall(function()
-                input = getFileInput(imagePath(name))
-                if not input then
-                    return nil
+                local path = imagePath(name)
+                if not Storage.published(path) then return nil end
+                input = Storage.input(path)
+                if not input or not Storage.published(path) then return nil end
+                local length = input:available()
+                if Storage.overlaps(path) then
+                    confirm = Storage.input(path)
+                    if not confirm or not Storage.published(path) or confirm:available() ~= length then
+                        error("image source changed")
+                    end
                 end
-                return input:available()
+                return length
             end)
 
+            local job = { input = input, confirm = confirm }
             if not ok or input == nil or type(size) ~= "number" then
-                if input then
-                    pcall(function()
-                        input:close()
-                    end)
-                end
+                closeImageJob(job)
+                if Storage.board == "blocked" then return false end
                 addImageIssue("img-read", name, ok and "unreadable" or tostring(size))
             elseif size <= 0 then
-                pcall(function()
-                    input:close()
-                end)
+                closeImageJob(job)
                 addImageIssue("img-empty", name, nil)
             elseif size > Image.maxImageBytes() then
-                pcall(function()
-                    input:close()
-                end)
+                closeImageJob(job)
                 -- detail 帶上生效中的上限：兩者都是服主可調的沙盒選項（MaxImageKB／
                 -- MaxImageTotalKB），log 只寫檔案大小會讓服主誤以為撞到 MOD 寫死的牆。
                 -- 分隔用 "/"：sanitizeName 會把空白與 = 換成 _（NBCore.lua:595）。
                 addImageIssue("img-oversize", name,
                     tostring(size) .. "/max" .. tostring(Image.maxImageBytes()))
             elseif state.imageTotalBytes + size > Image.maxTotalBytes() then
-                pcall(function()
-                    input:close()
-                end)
+                closeImageJob(job)
                 addImageIssue("img-total", name,
                     tostring(size) .. "/max" .. tostring(Image.maxTotalBytes()))
             else
-                state.imageJob = {
-                    name = name,
-                    input = input,
-                    size = math.floor(size),
-                    read = 0,
-                    carry = {},
-                    pending = "",
-                    chunks = {},
-                    hash = Image.hashInit(),
-                    method = nil,
-                    startMs = getTimestampMs(),
-                    maxBatchMs = 0,
-                    workMs = 0,
-                }
+                job.name = name
+                job.size = math.floor(size)
+                job.read = 0
+                job.carry = {}
+                job.pending = ""
+                job.chunks = {}
+                job.hash = Image.hashInit()
+                job.startMs = getTimestampMs()
+                job.maxBatchMs = 0
+                job.workMs = 0
+                state.imageJob = job
                 return true
             end
         end
@@ -1050,6 +1093,7 @@ local function readImageBatch(job, target, maxBytes)
             if ok and type(value) == "number" then
                 state.readIntUsable = true
                 job.method = "readInt"
+                if job.confirm and job.confirm:readInt() ~= value then error("image source changed") end
                 if value < 0 then
                     value = value + 4294967296
                 end
@@ -1070,6 +1114,7 @@ local function readImageBatch(job, target, maxBytes)
     if job.method == "readInt" then
         while remaining - got >= 4 do
             local value = input:readInt()
+            if job.confirm and job.confirm:readInt() ~= value then error("image source changed") end
             if value < 0 then
                 value = value + 4294967296
             end
@@ -1084,6 +1129,7 @@ local function readImageBatch(job, target, maxBytes)
 
     while got < remaining do
         local value = input:read()
+        if job.confirm and job.confirm:read() ~= value then error("image source changed") end
         if type(value) ~= "number" then
             error("read returned " .. tostring(value) .. " at byte "
                 .. tostring(job.read + got + 1))
@@ -1136,6 +1182,7 @@ end
 local function pumpImageEncode()
     local state = NBServer.state
     if not state.imageJob and not startNextImageJob() then
+        if Storage.board == "blocked" then return pauseBoard("image source conflict") end
         local published = false
         -- 佇列還沒抽乾就不結算。startNextImageJob 回 false 有兩種可能：佇列空了，或是撞到
         -- 每次抽取的開檔上限。後者的 issue 清單還是半套的，這裡結算會逐 tick 寫一行
@@ -1530,13 +1577,22 @@ end
 
 local function refreshSnapshot(reason, forceAll)
     local state = NBServer.state
+    if Storage.board == "blocked" then return false end
+    if Storage.board == "legacy" then
+        local ok, mode = pcall(selectBoard, true)
+        if not ok or mode ~= "legacy" then
+            return pauseBoard(mode)
+        end
+    end
     -- 圖片沿用同一輪詢節奏，不另開輪詢；實際的讀檔／編碼由 pumpImageEncode 每 tick 分批做。
     local scanOk, scanError = pcall(scanImages, forceAll == true)
+    if Storage.board == "blocked" then return pauseBoard("image source conflict") end
     if not scanOk then
         logLine("image scan failed: " .. safeLogValue(scanError))
     end
 
     local ok, built = pcall(buildLanguageCaches)
+    if Storage.board == "blocked" then return pauseBoard("notice source conflict") end
     if not ok then
         logLine("notice refresh failed: " .. safeLogValue(built))
         return false
@@ -2347,7 +2403,7 @@ local function handleLocalLanguage(args)
 end
 
 function NBServer.onClientCommand(module, command, player, args)
-    if module ~= NBServer.MODULE then
+    if module ~= NBServer.MODULE or (Storage.board == "blocked" and command ~= "examples") then
         return
     end
     if command == "register" then
@@ -2390,10 +2446,23 @@ function NBServer.onServerStarted()
     -- 於是持續推送 sid=nil 的 manifest，client 只看得到「同步逾時」，根因完全被掩蓋。
     state.started = false
     state.defaultLanguage = validateDefaultLanguage(true)
+    local storageOk, mode, first = pcall(selectBoard, false)
+    if not storageOk then
+        Storage.board = "blocked"
+        logLine("notice board disabled: " .. safeLogValue(mode, LOG_VALUE_LIMIT))
+        return
+    end
+    Storage.board = mode
+    logLine("notice root=" .. Storage.prefix(mode == "legacy") .. Reader.NOTICE_ROOT .. " mode=" .. mode)
+    if mode == "legacy" then
+        logLine("legacy notices are read-only; migrate the complete tree before rebuilding examples")
+    elseif mode == "private" and hasBoard(true) then
+        logLine("ignoring legacy notices under Lua/NoticeBoard; archive the old tree outside both roots")
+    end
 
     -- sid 取得失敗不可致命：拿不到就用一次性 fallback，讓協定仍有合法 sid（只是已讀狀態不跨重啟）
     local sidOk, sid = pcall(loadOrCreateServerId)
-    if not sidOk or not validServerId(sid) then
+    if not sidOk or (sid ~= "SP" and not validServerId(sid)) then
         if not sidOk then
             logLine("server id generation failed: " .. safeLogValue(sid))
         end
@@ -2437,11 +2506,14 @@ function NBServer.onServerStarted()
         state.localLanguage = currentLocalLanguage()
     end
 
-    ensureCategoriesFile()
-    bootstrapIfEmpty()
-    ensureImagesReadme()
+    if mode ~= "legacy" then
+        ensureCategoriesFile()
+        if first then bootstrapIfEmpty() end
+        ensureImagesReadme()
+    end
     warnExampleVoicePack()
     refreshSnapshot("startup", true)
+    if Storage.board == "blocked" then return end
     state.lastPollMs = getTimestampMs()
     rebuildOnlinePlayers()
     -- 全部初始化成功才開啟輪詢；中途拋錯則 started 維持 false，寧可完全不運作也不要
@@ -2474,8 +2546,10 @@ function NBServer.onTickEvenPaused()
     if now - state.lastPollMs >= pollIntervalMs() then
         state.lastPollMs = now
         refreshSnapshot("poll", false)
+        if not state.started then return end
     end
     local pumpOk, pumpResult = pcall(pumpImageEncode)
+    if not state.started then return end
     if not pumpOk then
         logLine("image pump failed: " .. safeLogValue(pumpResult))
     elseif pumpResult then
@@ -2521,7 +2595,7 @@ if not NBServer._eventsInstalled then
     -- SP 專用的本地請求管道。只收 imgreq 與 setlang：register/resync/reload 在 SP 沒有意義
     -- （沒有 player 物件、內容本來就由 server 端主動投遞），放行它們只會產生 username 為空的拒絕 log。
     Events[Reader.LOCAL_CMD_EVENT].Add(function(module, command, args)
-        if module ~= NBServer.MODULE then
+        if module ~= NBServer.MODULE or Storage.board == "blocked" then
             return
         end
         if command == "imgreq" then

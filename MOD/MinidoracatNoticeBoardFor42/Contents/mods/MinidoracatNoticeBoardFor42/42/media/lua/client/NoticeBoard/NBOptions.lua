@@ -1,4 +1,5 @@
 require "PZAPI/ModOptions"
+require "NoticeBoard/NBStorage"
 
 -- 玩家端的 MOD 設定，掛在遊戲原生的「選項 -> MODS」分頁（不是自己另做一個視窗）。
 -- 走 PZ 內建的 PZAPI.ModOptions（media/lua/client/PZAPI/ModOptions.lua）：
@@ -180,21 +181,30 @@ local function writeOption(id, rowType, value, persist)
         PZAPI.ModOptions:save()
         -- PrintWriter can swallow I/O errors; verify only our row without
         -- reloading every mod's live options or creating a second settings file.
-        reader = getFileReader("ModOptions.ini", false)
-        if not reader then error(id .. " readback unavailable") end
         local stored
         local pattern = "^" .. rowType .. "|" .. OPTIONS_ID .. "|" .. id .. "|(.*)$"
-        while true do
-            local line = reader:readLine()
-            if line == nil then break end
+        local function inspect(line)
             local raw = string.match(line, pattern)
             -- tickbox 存 tostring(boolean)（PZAPI/ModOptions.lua save），slider/combobox 存數字
             if raw == "true" then stored = true
             elseif raw == "false" then stored = false
             elseif raw then stored = tonumber(raw) end
         end
-        reader:close()
-        reader = nil
+        if GameFile ~= nil and GameFile.MOD_OPTIONS ~= nil then
+            local lines = GameFile.MOD_OPTIONS:lines()
+            for i = 0, lines:size() - 1 do inspect(lines:get(i)) end
+        -- compat-4222: 穩定後刪舊 reader，保留 GameFile 主檔驗證，不能讀同名私檔。
+        elseif getModStorage == nil then
+            reader = getFileReader("ModOptions.ini", false)
+            if not reader then error(id .. " readback unavailable") end
+            local line = NBStorage.line(reader:readLine())
+            while line ~= nil do
+                inspect(line)
+                line = NBStorage.line(reader:readLine())
+            end
+            reader:close()
+            reader = nil
+        end
         if stored ~= value then error(id .. " readback mismatch") end
     end)
     if reader then pcall(function() reader:close() end) end

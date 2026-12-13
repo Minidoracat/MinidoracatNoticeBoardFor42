@@ -24,11 +24,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [/list]
 === 🧰 Where notices live
 {{img:03-server-language-folders.jpg}}
-In [b]Lua/NoticeBoard/[/b] inside the Zomboid folder, not in the mod, so editing notices never needs a Workshop update.
+Use the server's Zomboid data directory (or -cachedir). For co-op or singleplayer, use the host's directory. Editing notices needs no Workshop update.
 [list]
-[*] [b]Dedicated server[/b]: Zomboid/Lua/NoticeBoard/ on the server machine (under your -cachedir if you set one)
-[*] [b]Co-op host and singleplayer[/b]: %USERPROFILE%/Zomboid/Lua/NoticeBoard/ on the host's PC
+[*] [b]42.23[/b]: mod_storage/minidoracatnoticeboardfor42/NoticeBoard/
+[*] [b]42.22[/b]: Lua/NoticeBoard/. After upgrading, a legacy-only board remains readable but Rebuild examples is disabled.
 [/list]
+[b]Upgrading[/b]: Stop the server and back up both folders. Merge and verify all notices, categories, images and serverid.txt in the new folder. Keep the host's latest preferences and read history. Archive the old board outside both roots. Finally put just one line, private, in storage.ini in the new folder and restart. Two unconfirmed boards pause publication. Keep storage.ini so deleted notices stay deleted.
 [h3]Language folders[/h3]
 [list]
 [*] [b]One subfolder per language[/b]: use the PZ language code (uppercase), e.g. NoticeBoard/EN/, CH/ (Traditional Chinese), CN/ (Simplified), JP/.
@@ -197,7 +198,7 @@ The sandbox options are on the "Minidoracat Notice Board" page.
 [h3]I edited a notice but players don't see it?[/h3]
 [list]
 [*] Wait one polling interval or press Reload.
-[*] Then check the file is in Zomboid/Lua/NoticeBoard/ (not the mod folder), the language folder is uppercase, the category is declared and the name is ASCII.
+[*] Check notice root= in the log, the uppercase language folder, category declarations and ASCII file name.
 [*] Server log lines tagged [MinidoracatNoticeBoardFor42] say why a file was skipped.
 [/list]
 [h3]The notice board button is gone?[/h3]

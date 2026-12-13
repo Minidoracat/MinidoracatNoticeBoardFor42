@@ -38,6 +38,7 @@ end
 local Core = NBCore
 local Image = NBImage
 local Reader = NBReader
+local Storage = NBStorage
 if not Core or not Image or not Reader then
     error("NoticeBoard shared modules failed to load")
 end
@@ -116,8 +117,6 @@ local function newState()
         writeQueue = {},
         writeJob = nil,
         lastRequestMs = 0,
-        basePath = nil,
-        basePathChecked = false,
         -- 快取檔名的伺服器命名空間（見 serverToken 的註解）。
         serverAddress = nil,
         serverToken = nil,
@@ -200,9 +199,7 @@ local function sanitizeToken(text)
     -- 轉義沒有長度上界（DNS 名稱最長 253 字元，最壞膨脹成四倍），檔名與完整路徑有。
     -- 過長時**不截斷**——截斷就不再單射，就得回頭補 hash，繞回上面剛拆掉的那個洞。
     -- 改成回 nil，走既有的「位址還沒就緒」那條路：這條連線一張圖都不快取，公告改用替代文字。
-    -- 120 的來源：完整形 IPv6 + port 轉義後是 69 字元（最長的合法位址），而
-    -- <家目錄>/Lua/NoticeBoard/cache/ 約 50 字元 + token + "_" + 8 + ".png"
-    -- 要留在 Windows MAX_PATH 260 之內。
+    -- 完整形 IPv6 + port 轉義後是 69 字元；限制在 120 以留空間給 cachedir 和儲存根。
     if string.len(clean) > MAX_TOKEN_CHARS then
         return nil
     end
@@ -276,22 +273,23 @@ local function cacheRelativePath(hash)
 end
 
 -- 完成標記 <stem>.ok，內容是該 hash 的 8 個字元。只有「寫完且 digest 驗過」才會產生。
--- 為什麼需要：manifest 的 digest 是對 base64 文字算的，沒辦法拿磁碟上的位元組直接重算，
--- 所以快取命中路徑只能比對位元組數——一個「大小正確但內容錯」的殘檔會被永久當成有效快取，
--- 而且完全不會重下載。PZ 沒有刪檔 API（只能用 getFileOutput 截成 0 bytes），
--- 所以標記的有效性看的是**內容長度**而不是檔案存不存在。
+-- digest 是對 base64 文字算的；命中時不重編整張圖，核對長度及同根標記的內容。
 local function markerRelativePath(hash)
     return stemMarkerPath(cacheStem(hash))
 end
 
-local function fileSize(relativePath)
+local function fileSize(relativePath, marker)
     local input = nil
     local ok, size = pcall(function()
-        input = getFileInput(relativePath)
-        if not input then
-            return nil
+        input = Storage.input(relativePath)
+        if not input then return nil end
+        local bytes = input:available()
+        if marker and bytes == 8 then
+            for i = 1, 8 do
+                if input:read() ~= string.byte(marker, i) then return nil end
+            end
         end
-        return input:available()
+        return bytes
     end)
     if input then
         pcall(function()
@@ -316,14 +314,14 @@ end
 local function truncateFile(relativePath)
     local writer = nil
     local ok, openError = pcall(function()
-        writer = getFileOutput(relativePath)
+        writer = Storage.output(relativePath)
     end)
     if writer then
         pcall(function()
             writer:close()
         end)
     end
-    if fileSize(relativePath) == 0 then
+    if writer and Storage.present(relativePath, false) and fileSize(relativePath, nil) == 0 then
         return true
     end
     logLine("cache discard failed path=" .. relativePath
@@ -331,15 +329,14 @@ local function truncateFile(relativePath)
     return false
 end
 
-local function cacheBasePath()
+local function cacheBasePath(legacy)
     local state = NBImageCache.state
-    if state.basePathChecked then
-        return state.basePath
-    end
-    state.basePathChecked = true
+    local key = legacy and "legacyBase" or "basePath"
+    if state[key] ~= nil then return state[key] end
+    state[key] = false
 
-    local ok, root = pcall(getMyDocumentFolder)
-    if not ok or type(root) ~= "string" or root == "" then
+    local ok, base = pcall(Storage.absolute, CACHE_DIR .. SEPARATOR, legacy)
+    if not ok then
         logLine("image cache disabled: getMyDocumentFolder unavailable")
         return nil
     end
@@ -351,7 +348,6 @@ local function cacheBasePath()
     -- 會永遠看不到任何同步圖）。
     -- 剩下這些字樣會讓引擎去拆寬高或解析不存在的參數，快取路徑又不可能在執行期修好，
     -- 所以偵測到就整組降級成 [替代文字] 占位並寫一次 log，讓服主看得懂為什麼沒有圖。
-    local base = root .. SEPARATOR .. "Lua" .. SEPARATOR .. CACHE_DIR .. SEPARATOR
     local hazard = Core.findCommandHazard(base)
     if hazard then
         logLine("image cache disabled: cache path contains RichText-unsafe text '"
@@ -359,7 +355,7 @@ local function cacheBasePath()
         return nil
     end
 
-    state.basePath = base
+    state[key] = base
     return base
 end
 
@@ -370,7 +366,7 @@ end
 -- 沒有分批的餘地——所以呼叫點必須壓到最少：**只有 LRU 掃描需要完整名單，每場一次**。
 local function listCacheNames()
     local ok, files = pcall(function()
-        return listFilesInZomboidLuaDirectory(CACHE_DIR)
+        return Storage.list(CACHE_DIR)
     end)
     if not ok then
         logLine("image cache listing failed: " .. safeLogValue(files))
@@ -393,9 +389,23 @@ end
 
 -- 快取命中的條件：位元組數相符**且**本機留下的完成標記完整。少了標記這一半，
 -- 一個大小剛好但內容錯的檔案會被永遠當成有效快取。
-local function cacheEntryValid(hash, expectedBytes)
-    return fileSize(cacheRelativePath(hash)) == expectedBytes
-        and fileSize(markerRelativePath(hash)) == 8
+local function verifiedPath(hash, expectedBytes)
+    local png, marker = cacheRelativePath(hash), markerRelativePath(hash)
+    local legacy = false
+    if getModStorage ~= nil then
+        local imageHere, markerHere = Storage.present(png, false), Storage.present(marker, false)
+        if imageHere ~= markerHere then return nil end
+        legacy = not imageHere
+        if legacy and (not Storage.present(png, true) or not Storage.present(marker, true)) then
+            return nil
+        end
+    end
+    if expectedBytes <= 0 or fileSize(png, nil) ~= expectedBytes or fileSize(marker, hash) ~= 8 then
+        return nil
+    end
+    local base = cacheBasePath(legacy)
+    if not base then return nil end
+    return base .. cacheStem(hash) .. ".png", legacy
 end
 
 -- 清掉半成品。先清標記再清圖檔——但**順序不是安全機制**：兩個 truncateFile 都是無條件
@@ -412,7 +422,7 @@ end
 local function writeMarker(hash)
     local writer = nil
     local ok, openError = pcall(function()
-        writer = getFileOutput(markerRelativePath(hash))
+        writer = Storage.output(markerRelativePath(hash))
     end)
     if not ok or writer == nil then
         logLine("image marker open failed hash=" .. hash
@@ -449,7 +459,7 @@ end
 -- ---------------------------------------------------------------------------
 -- LRU 淘汰
 --
--- PZ 沒有刪檔 API：唯一手段是 getFileOutput 開檔把內容截成 0 bytes（truncateFile），
+-- 兩版都截成 0 bytes（truncateFile）；RC4 刪檔反而可能讓舊根的同名快取復活，
 -- 所以「刪掉」的檔案仍會留下一個 0 bytes 的目錄項。設計接受這件事——回收的是空間，
 -- 不是目錄項；0 bytes 的檔在掃描時當成不存在直接跳過。
 -- ponytail: 目錄項只增不減，天花板是「玩家在敵意伺服器上累積的場次數 x 每場的新 hash 數」。
@@ -478,25 +488,25 @@ local function loadLruIndex()
     local lru = NBImageCache.state.lru
     local reader = nil
     local ok = pcall(function()
-        reader = getFileReader(LRU_INDEX_FILE, false)
+        if getModStorage ~= nil and not Storage.present(LRU_INDEX_FILE, false) then return end
+        reader = Storage.reader(LRU_INDEX_FILE)
     end)
     if not ok or reader == nil then
         return
     end
 
     local lines = {}
-    pcall(function()
-        local count = 0
-        local line = reader:readLine()
-        while line ~= nil and count < LRU_INDEX_MAX_LINES do
-            count = count + 1
-            lines[count] = line
-            line = reader:readLine()
+    local complete = pcall(function()
+        for i = 1, LRU_INDEX_MAX_LINES do
+            local line = Storage.line(reader:readLine())
+            if not line then break end
+            lines[i] = line
         end
     end)
     pcall(function()
         reader:close()
     end)
+    if not complete then return end
 
     -- 表頭不合就整份當沒有。索引只影響淘汰順序：壞掉＝退回任意順序，
     -- **不會**讓任何一張已經在磁碟上的圖失效，也不會擋住面板。
@@ -530,7 +540,7 @@ local function saveLruIndex(now)
 
     local writer = nil
     local ok = pcall(function()
-        writer = getFileWriter(LRU_INDEX_FILE, true, false)
+        writer = Storage.writer(LRU_INDEX_FILE)
     end)
     if not ok or writer == nil then
         return false
@@ -556,7 +566,9 @@ local function scanCacheName(name)
     end
 
     local path = stemPngPath(stem)
-    local bytes = fileSize(path) or 0
+    -- 聯集裡舊根的圖可以命中，卻不能由新引擎回收；不計入可淘汰空間。
+    if getModStorage ~= nil and not Storage.present(path, false) then return end
+    local bytes = fileSize(path, nil) or 0
     if string.find(stem, "_", 1, true) == nil then
         -- 舊格式 <hash>.png（沒有伺服器前綴）。來源伺服器不可考，安全修正後一律不採用；
         -- 順手截成 0 把空間還給玩家，之後每次掃描都會當成空檔跳過。
@@ -794,6 +806,8 @@ local function syncManifest()
         return
     end
     state.signature = signature
+    -- 同名換回已快取的圖、或刪圖時，不會再有下載完成事件通知面板。
+    state.readyVersion = state.readyVersion + 1
 
     local images = rawget(receiver, "images") or {}
     -- 傳輸進度只認 hash，而 hash 就是內容——manifest 變了不代表已經收到的分塊作廢。
@@ -820,7 +834,7 @@ local function syncManifest()
             seen[entry.h] = true
             state.wanted[entry.h] = entry
             state.order[#state.order + 1] = entry.h
-            if rawget(state.ready, entry.h) ~= true then
+            if not rawget(state.ready, entry.h) then
                 state.verifyQueue[#state.verifyQueue + 1] = entry.h
             end
             -- 只有宣告值也一模一樣才續用：同一個 h 配上不同的 n／b 只可能來自惡意或
@@ -854,7 +868,7 @@ local function syncManifest()
     end
 end
 
--- 命中與否只問磁碟，**不先列目錄**：cacheEntryValid 兩次 getFileInput，而檔案不存在時
+-- 命中與否只問磁碟，**不先列目錄**：verifiedPath 檢查實體位置與內容，而檔案不存在時
 -- 引擎自己就回 nil（LuaManager.java:6864-6881），所以「先列一份檔名 set 做存在性查詢」
 -- 省不到任何一次開檔，卻要付 listCacheNames 的整份目錄成本（上面有實測數字）。
 -- 更糟的是那份 set 由 syncManifest 設回 nil＝**圖片清單每變動一次就重列一次**，
@@ -870,10 +884,11 @@ local function pumpVerify()
     if not entry then
         return
     end
-    if cacheEntryValid(hash, entry.b) then
-        state.ready[hash] = true
+    local path, legacy = verifiedPath(hash, entry.b)
+    if path then
+        state.ready[hash] = path
         state.readyVersion = state.readyVersion + 1
-        lruTouch(cacheStem(hash))
+        if not legacy then lruTouch(cacheStem(hash)) end
     end
 end
 
@@ -950,7 +965,7 @@ local function pumpRequest(now)
         local pending = rawget(state.pending, hash)
         -- stalled 的 hash 也是可要求的——這正是續傳的入口。它前面收到的分塊還在
         -- pending.parts 裡，froms 會把起點指到第一個缺的那塊。
-        if rawget(state.ready, hash) ~= true
+        if not rawget(state.ready, hash)
             and (pending == nil or pending.stalled == true)
             and (rawget(state.attempts, hash) or 0) < MAX_ATTEMPTS then
             hashes[#hashes + 1] = hash
@@ -1045,7 +1060,7 @@ local function startWriteJob()
     while #state.writeQueue > 0 do
         local queued = table.remove(state.writeQueue, 1)
         local entry = rawget(state.wanted, queued.hash)
-        if entry and rawget(state.ready, queued.hash) ~= true
+        if entry and not rawget(state.ready, queued.hash)
             and state.windowWritten + entry.b > Image.WRITE_WINDOW_BYTES then
             -- 時間窗的寫入額度（玩家保護，**絕對常數、不隨伺服器宣告的總量縮放**，
             -- 取值理由見 NBImage.WRITE_WINDOW_BYTES）。惡意 server 可以無限輪替
@@ -1071,14 +1086,16 @@ local function startWriteJob()
                     minutes = math.floor(Image.WRITE_WINDOW_MS / 60000),
                 })
             end
-        elseif entry and rawget(state.ready, queued.hash) ~= true then
+        elseif entry and not rawget(state.ready, queued.hash) then
             -- 先讓完成標記失效再開圖檔：開檔就會把舊圖截成 0，若標記還留著上一輪的有效內容，
             -- 這次寫失敗時磁碟上就是「半成品 + 有效標記」。順序也讓圖檔是最後開的串流
             -- （getFileOutput 會覆寫 LuaManager 的 static outStream，LuaManager.java:5835）。
-            truncateFile(markerRelativePath(queued.hash))
             local writer = nil
             local ok, openError = pcall(function()
-                writer = getFileOutput(cacheRelativePath(queued.hash))
+                if not truncateFile(markerRelativePath(queued.hash)) then
+                    error("cannot invalidate marker")
+                end
+                writer = Storage.output(cacheRelativePath(queued.hash))
             end)
             if not ok or writer == nil then
                 state.attempts[queued.hash] = (rawget(state.attempts, queued.hash) or 0) + 1
@@ -1137,7 +1154,12 @@ local function finishWriteJob(job)
 
     local digestHex = Image.hashHex(job.digest)
     local elapsed = math.floor(getTimestampMs() - job.startMs)
-    if job.written ~= job.expectedBytes or digestHex ~= job.hash then
+    local path
+    if job.written == job.expectedBytes and digestHex == job.hash
+        and Storage.present(cacheRelativePath(job.hash), false) and writeMarker(job.hash) then
+        path = verifiedPath(job.hash, job.expectedBytes)
+    end
+    if not path then
         discardPartial(job.hash)
         state.attempts[job.hash] = (rawget(state.attempts, job.hash) or 0) + 1
         logLine("image verify failed hash=" .. job.hash
@@ -1148,9 +1170,7 @@ local function finishWriteJob(job)
         return
     end
 
-    -- 標記寫不出去不算失敗：這次連線照樣用這張圖，只是下次進場會重新下載。
-    writeMarker(job.hash)
-    state.ready[job.hash] = true
+    state.ready[job.hash] = path
     state.readyVersion = state.readyVersion + 1
     lruAccount(cacheStem(job.hash), job.written)
     -- writeMs 是每批耗時的累加（真正花掉的 client 時間）；startMs 到現在的牆鐘差含每個 tick
@@ -1222,7 +1242,7 @@ function NBImageCache.receiveChunk(args)
     end
 
     local entry = rawget(state.wanted, hash)
-    if not entry or rawget(state.ready, hash) == true then
+    if not entry or rawget(state.ready, hash) then
         return
     end
     if type(index) ~= "number" or index ~= math.floor(index)
@@ -1281,7 +1301,7 @@ function NBImageCache.onTick()
         local now = getTimestampMs()
         -- 連線位址還沒就緒（MP 剛進場的幾個 tick）時整輪不做事：命名空間錯掉的檔案
         -- 之後永遠命不中，卻會一直佔著空間。
-        if not serverToken() then
+        if not serverToken() or not cacheBasePath(false) then
             return
         end
         local state = NBImageCache.state
@@ -1318,24 +1338,13 @@ function NBImageCache.hashForPath(path)
 end
 
 function NBImageCache.isReady(hash)
-    return type(hash) == "string" and rawget(NBImageCache.state.ready, hash) == true
+    return type(hash) == "string" and rawget(NBImageCache.state.ready, hash) ~= nil
 end
 
 function NBImageCache.pathForHash(hash)
-    if not NBImageCache.isReady(hash) then
-        return nil
-    end
-    local base = cacheBasePath()
-    if not base then
-        return nil
-    end
-    -- 檔名主幹（伺服器命名空間 + hash）只含 [a-z0-9_]，不可能命中 COMMAND_HAZARDS
-    -- （那些字樣不是標點就是全大寫），所以危險字樣只需要在 base 那一段檢查。
-    local stem = cacheStem(hash)
-    if not stem then
-        return nil
-    end
-    return base .. stem .. ".png"
+    -- 預檢與實際繪製只用驗過的路徑，不在 render 時重新選根或碰磁碟。
+    if NBImageCache.isReady(hash) then return NBImageCache.state.ready[hash] end
+    return nil
 end
 
 function NBImageCache.getReadyVersion()

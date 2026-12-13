@@ -7,11 +7,11 @@
 
 ## 檔案放在哪裡
 
-公告放在伺服器的 `Zomboid/Lua/NoticeBoard/`，不放在 MOD 裡面，所以改公告永遠不必重新
-發布 MOD。伺服器每輪輪詢會重新讀檔，並把變更推送給所有在線玩家。
+42.23 的公告放在伺服器資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`，42.22 用 `Lua/NoticeBoard/`。
+舊服請先停服、備份並核對整份公告，再切換目錄；不要同時編輯兩份。伺服器每輪輪詢會把變更推送給在線玩家。
 
 ```text
-Zomboid/Lua/NoticeBoard/
+NoticeBoard/
     README.txt          給管理員看的說明，不是公告
     categories.txt      宣告分類目錄（可選）
     images/             PNG 圖檔，會同步給每位玩家

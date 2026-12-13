@@ -34,6 +34,8 @@ end
 package.path = MEDIA_LUA .. "shared/?.lua;" .. package.path
 local NBCore = require "NoticeBoard/NBCore"
 _G.NBCore = NBCore
+_G.getFileSeparator = function() return "/" end
+_G.NBStorage = require "NoticeBoard/NBStorage"
 
 -- ---------- 引擎 stub ----------
 local nowMs = 5000000

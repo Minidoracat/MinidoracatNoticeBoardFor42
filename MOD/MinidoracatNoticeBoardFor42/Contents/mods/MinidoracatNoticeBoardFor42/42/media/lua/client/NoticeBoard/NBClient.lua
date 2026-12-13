@@ -7,6 +7,7 @@ end
 
 local Core = NBCore
 local Reader = NBReader
+local Storage = NBStorage
 if not Core or not Reader then
     error("NoticeBoard shared modules failed to load")
 end
@@ -25,7 +26,7 @@ NBClient.EXAMPLES_STATUS_EVENT = "MinidoracatNB_ExamplesStatus"
 
 local LOG_NAME = "MinidoracatNoticeBoardFor42"
 local LOG_PREFIX = "[MinidoracatNoticeBoardFor42]"
--- 收進 NoticeBoard/ 底下（getFileWriter 會自動建目錄），不要散在 Zomboid/Lua/ 根目錄
+-- 已讀與偏好分開儲存；兩者都只在完整讀取後才允許覆寫。
 local READ_STATE_FILE = Reader.NOTICE_ROOT .. getFileSeparator() .. "readstate.ini"
 -- 語系偏好是**全域**的玩家設定，不進 readstate.ini（那份是 per-server 的已讀狀態，
 -- 而且每次標記已讀都會整檔重寫）。另開一個簡單的 key=value ini。
@@ -187,14 +188,20 @@ local function loadReadState()
     local reader = nil
     local parsed = {}
     local ok, readError = pcall(function()
-        reader = getFileReader(READ_STATE_FILE, false)
-        if not reader then
-            return
-        end
+        reader = Storage.reader(READ_STATE_FILE)
+        if not reader then return end
 
-        while true do
-            local line = reader:readLine()
-            if line == nil then
+        -- 舊 writer 清掉最後一則已讀時會留下空檔；新格式用首尾兩行區別空集合與截斷。
+        local line = Storage.line(reader:readLine())
+        if line == nil and getModStorage ~= nil and Storage.present(READ_STATE_FILE, false)
+            and Storage.present(READ_STATE_FILE, true) then
+            error("empty private read state masks legacy history; back up and restore before retrying")
+        end
+        local framed = line == "#NB1"
+        if framed then line = Storage.line(reader:readLine()) end
+        while line ~= nil do
+            if framed and line == "#end" then
+                if Storage.line(reader:readLine()) ~= nil then error("trailing read state") end
                 break
             end
 
@@ -202,17 +209,18 @@ local function loadReadState()
                 line,
                 "^(%x%x%x%x%x%x%x%x)|(.+)=(%x%x%x%x%x%x%x%x)$"
             )
-            if sidHash and fileId and fileId ~= "" and hash then
-                sidHash = string.lower(sidHash)
-                hash = string.lower(hash)
-                local files = rawget(parsed, sidHash)
-                if not files then
-                    files = {}
-                    parsed[sidHash] = files
-                end
-                files[fileId] = hash
+            if not sidHash or string.find(fileId, "[%c|=]") then error("invalid read state") end
+            sidHash = string.lower(sidHash)
+            local files = rawget(parsed, sidHash)
+            if not files then
+                files = {}
+                parsed[sidHash] = files
             end
+            if rawget(files, fileId) then error("duplicate read state") end
+            files[fileId] = string.lower(hash)
+            line = Storage.line(reader:readLine())
         end
+        if framed and not line then error("incomplete read state") end
 
         reader:close()
         reader = nil
@@ -235,13 +243,9 @@ local function writeReadState()
         return false, "read state was not loaded"
     end
 
-    local writer = nil
+    local writer, reader
     local ok, writeError = pcall(function()
-        writer = getFileWriter(READ_STATE_FILE, true, false)
-        if not writer then
-            error("getFileWriter returned nil")
-        end
-
+        local lines = { "#NB1" }
         local sidHashes = {}
         local sidHash, files
         for sidHash, files in pairs(state.readState) do
@@ -268,14 +272,24 @@ local function writeReadState()
             for fileIndex = 1, #fileIds do
                 fileId = fileIds[fileIndex]
                 hash = rawget(files, fileId)
-                writer:write(sidHash .. "|" .. fileId .. "=" .. hash .. "\n")
+                lines[#lines + 1] = sidHash .. "|" .. fileId .. "=" .. hash
             end
         end
-
+        lines[#lines + 1] = "#end"
+        writer = Storage.writer(READ_STATE_FILE)
+        if not writer then error("cannot write read state") end
+        for i = 1, #lines do writer:write(lines[i] .. "\n") end
         writer:close()
         writer = nil
+        if not Storage.present(READ_STATE_FILE, false) then error("read state not saved") end
+        reader = Storage.reader(READ_STATE_FILE)
+        for i = 1, #lines do
+            if Storage.line(reader:readLine()) ~= lines[i] then error("read state verify mismatch") end
+        end
+        if Storage.line(reader:readLine()) ~= nil then error("trailing read state") end
     end)
 
+    closeReader(reader)
     closeWriter(writer)
     if not ok then
         return false, tostring(writeError)
@@ -291,21 +305,30 @@ local function loadSettings()
     local reader = nil
     local values = {}
     local ok, readError = pcall(function()
-        reader = getFileReader(SETTINGS_FILE, false)
+        reader = Storage.reader(SETTINGS_FILE)
         if not reader then
             return
         end
 
-        while true do
-            local line = reader:readLine()
-            if line == nil then
+        local line = Storage.firstLine(reader)
+        local framed = line == "#NB1"
+        if framed then line = Storage.line(reader:readLine()) end
+        while line ~= nil do
+            if framed and line == "#end" then
+                if Storage.line(reader:readLine()) ~= nil then error("trailing settings") end
                 break
             end
             local key, raw = string.match(line, "^%s*([%w_]+)%s*=%s*(.-)%s*$")
             if key ~= nil then
+                if values[key] ~= nil then error("duplicate setting") end
                 values[key] = raw
+            elseif not string.match(line, "^%s*$") and not string.match(line, "^%s*[#;]") then
+                error("invalid settings line")
             end
+            line = Storage.line(reader:readLine())
         end
+        if framed and not line then error("incomplete settings") end
+        if not values.lang then error("missing language setting") end
 
         reader:close()
         reader = nil
@@ -386,11 +409,11 @@ local function writeSettings()
     local collapsed = table.concat(state.collapsedCategories, "|")
     local writer = nil
     local ok, writeError = pcall(function()
-        writer = getFileWriter(SETTINGS_FILE, true, false)
+        writer = Storage.writer(SETTINGS_FILE)
         if not writer then
             error("getFileWriter returned nil")
         end
-        writer:write("lang=" .. preference .. "\n")
+        writer:write("#NB1\nlang=" .. preference .. "\n")
         -- 沒設過就不寫這一行：「檔案裡有 sidebar=」本身就是「玩家按過收合鈕」的證據。
         if sidebar ~= nil then
             writer:write("sidebar=" .. tostring(sidebar) .. "\n")
@@ -402,8 +425,10 @@ local function writeSettings()
         if collapsed ~= "" then
             writer:write("collapsed=" .. collapsed .. "\n")
         end
+        writer:write("#end\n")
         writer:close()
         writer = nil
+        if not Storage.present(SETTINGS_FILE, false) then error("settings not saved") end
     end)
 
     closeWriter(writer)
@@ -671,11 +696,18 @@ local function cleanupReadState(sidHash, manifestIds)
         return false
     end
 
-    local index
+    local removed = {}
     for index = 1, #stale do
-        files[stale[index]] = nil
+        local id = stale[index]
+        removed[id] = files[id]
+        files[id] = nil
     end
-    return true
+    local written, writeError = writeReadState()
+    if not written then
+        for id, hash in pairs(removed) do files[id] = hash end
+        logLine("read state cleanup write failed: " .. safeLogValue(writeError))
+    end
+    return written
 end
 
 local function applySnapshot(snapshot)
@@ -716,12 +748,7 @@ local function applySnapshot(snapshot)
         end
     end
 
-    if readStateAvailable and cleanupReadState(sidHash, manifestIds) then
-        local written, writeError = writeReadState()
-        if not written then
-            logLine("read state cleanup write failed: " .. safeLogValue(writeError))
-        end
-    end
+    if readStateAvailable then cleanupReadState(sidHash, manifestIds) end
 
     local unreadChanged = not unreadSetsEqual(state.unread, unread)
     state.currentSnapshot = snapshot

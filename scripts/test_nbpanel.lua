@@ -540,6 +540,24 @@ end
 _G.luautils = { stringStarts = function(text, prefix)
     return string.sub(text, 1, string.len(prefix)) == prefix
 end }
+-- 兩版都執行所選版本的原版 Lua；只有引擎提供的 Java 檔案物件由記憶體實作。
+local function gameFile(name)
+    local read, write = getFileReader, getFileWriter
+    return {
+        writer = function() return write(name, true, false) end,
+        lines = function()
+            local input = read(name, false)
+            local lines = {}
+            for line in function() return input:readLine() end do lines[#lines + 1] = line end
+            input:close()
+            function lines:size() return #self end
+            function lines:get(i) return self[i + 1] end
+            return lines
+        end,
+    }
+end
+_G.iter = ipairs
+_G.GameFile = { LAYOUT = gameFile("layout.ini") }
 dofile(VANILLA_LUA .. "/client/ISUI/ISLayoutManager.lua")
 do
     -- Model visible toolbar labels, not long translation keys that inflate minimumWidth.
@@ -1091,25 +1109,35 @@ _G.isServer = function() return false end
 -- 快取檔名帶伺服器命名空間（跨伺服器毒化的修正，見 NBImageCache 的 sanitizeToken）。
 _G.getServerIP = function() return "10.0.0.7" end
 _G.getServerPort = function() return "16261" end
+_G.NBStorage = realRequire "NoticeBoard/NBStorage"
 _G.NBReader = realRequire "NoticeBoard/NBReader"
 local RealImageCache = dofile(MEDIA_LUA .. "client/NoticeBoard/NBImageCache.lua")
 _G.NBImageCache = cacheStub
 
 local READY_HASH = "abcd1234"
-rawset(RealImageCache.state.ready, READY_HASH, true)
 local function pathForHome(home)
     documentFolder = home
     -- 真模組內部是用**全域** NBImageCache 找自己（isReady/state），呼叫期間得把全域換過去；
     -- NBPanel 在載入時就把 stub 抓進 local ImageCache（NBPanel.lua:26），不受影響。
     _G.NBImageCache = RealImageCache
-    -- cacheBasePath 只算一次就快取起來，逐條重算才驗得到不同的家目錄
-    RealImageCache.state.basePathChecked = false
-    RealImageCache.state.basePath = nil
-    -- 停用時會 print 一行給服主看，測試輸出不需要它
-    local realPrint = print
-    _G.print = function() end
+    RealImageCache.state = nil
+    dofile(MEDIA_LUA .. "client/NoticeBoard/NBImageCache.lua")
+    local originalInput, originalTime = getFileInput, getTimestampMs
+    local originalList = listFilesInZomboidLuaDirectory
+    _G.listFilesInZomboidLuaDirectory = function() return { size = function() return 0 end } end
+    _G.getTimestampMs = function() return 20000 end
+    _G.getFileInput = function()
+        local i = 0
+        return { available = function() return 8 end, close = function() end,
+            read = function() i = i + 1; return READY_HASH:byte(i) end }
+    end
+    local receiver = NBReader.getReceiverState()
+    receiver.images = { { name = "logo.png", h = READY_HASH, b = 8, n = 1 } }
+    receiver.imagesSignature = READY_HASH
+    RealImageCache.onTick()
     local path = RealImageCache.pathForHash(READY_HASH)
-    _G.print = realPrint
+    _G.getFileInput, _G.getTimestampMs = originalInput, originalTime
+    _G.listFilesInZomboidLuaDirectory = originalList
     _G.NBImageCache = cacheStub
     return path
 end
@@ -3931,7 +3959,7 @@ end)()
         assert(path == "ModOptions.ini")
         if failReads then error("read unavailable") end
         local lines = string.gmatch(disk, "[^\r\n]+")
-        return { readLine = function() return lines() end, close = function() end }
+        return { readLine = function() return (lines()) end, close = function() end }
     end
     _G.getFileWriter = function(path)
         assert(path == "ModOptions.ini")
@@ -3943,12 +3971,18 @@ end)()
         }
     end
     luautils.split = string.split
+    local native = gameFile("ModOptions.ini")
+    local nativeLines = native.lines
+    local usedNative = false
+    native.lines = function() usedNative = true; return nativeLines() end
+    GameFile.MOD_OPTIONS = native
     dofile(VANILLA_LUA .. "/client/PZAPI/ModOptions.lua")
     local other = PZAPI.ModOptions:create("Other", "Other")
     other:addTickBox("enabled", "Enabled", true)
     _G.NBOptions = nil
     dofile(MEDIA_LUA .. "client/NoticeBoard/NBOptions.lua")
     checkEqual(NBOptions.volumePercent(), 60, "load existing volume from native settings")
+    if not usedNative then GameFile.MOD_OPTIONS = nil end
     check(NBOptions.setVolumePercent(25, false), "live adjustment accepted")
     checkEqual(NBOptions.soundVolume(), 0.25, "live adjustment affects notification gain")
     checkEqual(writes, 0, "uncommitted adjustment never saves")
@@ -4056,6 +4090,23 @@ end)()
         and contains(disk, "slider|MinidoracatNoticeBoard|sound_volume|15"),
         "套用的值（含別的 MOD 頁）原樣寫進 ini，不被 ini 舊值蓋回")
     checkEqual(NBOptions.showButton(), true, "套用後入口讀值＝剛套用的值")
+
+    checkEqual(NBOptions.volumePercent(), 15, "首次讀取使用剛套用的值")
+    local loadsBeforeSave = loads
+    GameFile.MOD_OPTIONS = native
+    -- 私檔與原版主檔蓄意相反：不論成功或吞寫，都不能從私檔判斷。
+    _G.getModStorage = function() error("native options are not mod data") end
+    local mainReader = getFileReader
+    _G.getFileReader = function()
+        return { readLine = string.gmatch("slider|MinidoracatNoticeBoard|sound_volume|40", "[^\n]+"),
+            close = function() end }
+    end
+    check(NBOptions.setVolumePercent(30, true), "舊私檔不能誤報主檔寫入失敗")
+    dropWrites = true
+    check(not NBOptions.setVolumePercent(40, true), "私檔碰巧相同也不能掩蓋主檔寫入失敗")
+    checkEqual(loads, loadsBeforeSave, "驗證不觸發全域 reload")
+    _G.getModStorage, _G.getFileReader = nil, mainReader
+    GameFile.MOD_OPTIONS = nil
     _G.NBOptions, _G.PZAPI = savedOptions, savedAPI
     _G.getFileReader, _G.getFileWriter, luautils.split = savedReader, savedWriter, savedSplit
 end)()

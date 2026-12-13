@@ -2165,6 +2165,9 @@ end
 -- 記在內部旗標從不外拋，LuaFileWriter 也沒暴露 checkError()，pcall 會回報成功。
 local diskFiles = {}
 local fsWorking = true
+function cacheFileExists(path)
+    return diskFiles[path] ~= nil
+end
 
 function getFileWriter(path, createIfNull, append)
     local buffer = {}
@@ -5933,9 +5936,13 @@ end)()
 -- 同樣用立即呼叫的函式包起來（主 chunk 的 local 已逼近 200 上限，見上一區塊註解）。
 -- ---------------------------------------------------------------------------
 ;(function()
-    -- 快取的 PNG／標記檔走 getFileOutput／getFileInput（只有位元組數有意義）；
+    -- PNG 只讀長度；標記要逐位元組核對。
     -- 索引檔是文字，走既有的 getFileWriter／getFileReader（diskFiles）。
     local cacheBytes = {}
+    local markers = {}
+    function cacheFileExists(path)
+        return diskFiles[path] ~= nil or cacheBytes[path] ~= nil
+    end
 
     function getMyDocumentFolder()
         return "C:/Users/Player/Zomboid"
@@ -5965,11 +5972,13 @@ end)()
             }
         end
         cacheBytes[path] = 0
+        markers[path] = ""
         return {
             writeBytes = function(_, text)
                 cacheBytes[path] = cacheBytes[path] + string.len(text)
             end,
-            write = function()
+            write = function(_, byte)
+                if path:match("%.ok$") then markers[path] = markers[path] .. string.char(byte) end
                 cacheBytes[path] = cacheBytes[path] + 1
             end,
             close = function() end,
@@ -5980,8 +5989,13 @@ end)()
     function getFileInput(path)
         local size = cacheBytes[path]
         if size ~= nil then
+            local index = 0
             return {
                 available = function() return size end,
+                read = function()
+                    index = index + 1
+                    return string.byte(markers[path], index)
+                end,
                 close = function() end,
             }
         end
@@ -6009,6 +6023,7 @@ end)()
     local function seedCache(stem, bytes)
         cacheBytes[CACHE_PREFIX .. stem .. ".png"] = bytes
         cacheBytes[CACHE_PREFIX .. stem .. ".ok"] = 8
+        markers[CACHE_PREFIX .. stem .. ".ok"] = stem:sub(-8)
     end
 
     local function relistCache()
@@ -6245,6 +6260,73 @@ end)()
     local writtenEntry = Cache.getState().lru.entries[realStem]
     check(writtenEntry ~= nil and writtenEntry.bytes == 3072,
         "新寫入的圖必須立刻進 LRU 帳（掃描名單是進場快照，不會回頭看到它）")
+
+    resetCache()
+    lockedPaths[CACHE_PREFIX .. realStem .. ".ok"] = true
+    setManifest({ { name = "w.png", h = realHash, n = 1, b = 3072 } })
+    Cache.onTick()
+    Cache.receiveChunk({ h = realHash, i = 1, part = payload })
+    tick(3)
+    check(not Cache.isReady(realHash) and Cache.pathForHash(realHash) == nil,
+        "標記被鎖時不能把未完成的快取交給面板")
+    lockedPaths = {}
+    clearLog()
+
+    do
+        local private = "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/"
+        local legacy = "C:/Users/Player/Zomboid/Lua/"
+        local png, ok = CACHE_PREFIX .. STEM_A .. ".png", CACHE_PREFIX .. STEM_A .. ".ok"
+        local here = {}
+        local storage = {
+            list = function(_, path) return listFilesInZomboidLuaDirectory(path) end,
+            dataInput = function(_, path) return getFileInput(path) end,
+            dataOutput = function(_, path) here[path] = true; return getFileOutput(path) end,
+        }
+        _G.getModStorage = function() return storage end
+        _G.fileExists = function(path)
+            if path:sub(1, #private) == private then return here[path:sub(#private + 1)] == true end
+            return path == legacy .. png or path == legacy .. ok
+        end
+        local function reopen()
+            Cache.state = nil
+            dofile(CACHE_MODULE)
+            relistCache()
+            logoManifest()
+            tick(5)
+            return Cache.pathForHash(HASH_A)
+        end
+        resetCache()
+        seedCache(STEM_A, 90)
+        checkEqual(reopen(), legacy .. png, "RC4 只命中舊根時走舊實體路徑")
+        checkEqual(Cache.getState().lru.total, 0, "唯讀快取不列入可回收空間")
+        here[png] = true
+        checkEqual(Cache.pathForHash(HASH_A), legacy .. png, "不能臨時改讀沒驗過的私檔")
+        checkEqual(reopen(), nil, "新圖不能借用舊標記")
+        here[png], here[ok] = nil, true
+        checkEqual(reopen(), nil, "舊圖不能借用新標記")
+        here[png] = true
+        cacheBytes[png] = 0
+        checkEqual(reopen(), nil, "截空的私檔不可回退")
+        cacheBytes[png], markers[ok] = 90, "00000000"
+        checkEqual(reopen(), nil, "同長度的錯誤標記不能命中")
+        markers[ok] = HASH_A
+        checkEqual(reopen(), private .. png, "同名的新根實體優先")
+        checkEqual(Cache.getState().lru.total, 90, "新根只記一次")
+        local newImage = { { name = "logo.png", h = realHash, n = 1, b = 3072 } }
+        setManifest(newImage)
+        tick(1)
+        Cache.receiveChunk({ h = realHash, i = 1, part = payload })
+        tick(4)
+        local actual = private .. CACHE_PREFIX .. realStem .. ".png"
+        checkEqual(Cache.pathForHash(realHash), actual, "同名換圖首次下載到新根")
+        checkEqual(Cache.hashForPath("images/logo.png"), realHash, "面板取到新內容")
+        reopen()
+        setManifest(newImage)
+        tick(2)
+        checkEqual(Cache.pathForHash(realHash), actual, "重開仍命中新下載的圖")
+        clearLog()
+        _G.fileExists, _G.getModStorage = nil, nil
+    end
 
     -- (6) LRU 淘汰：分批、挑最舊、正在用的不動
     resetCache()
@@ -6786,6 +6868,295 @@ end)()
     check(renders[3].w == 30 and renders[3].h == 12, "小數寬高要 floor（30.9x12.6 → 30x12）")
     _G.NinePatchTexture = nil
     Skin.reset()
+end)()
+
+-- 模擬 RC4 的逐檔 fallback 與聯集列舉；公告根、玩家設定及 SID 有不同的接管時機。
+;(function()
+    local old, private = {}, {}
+    local base = getMyDocumentFolder() .. "/"
+    local newBase = base .. "mod_storage/minidoracatnoticeboardfor42/"
+    local function present(tree, path)
+        if tree[path] ~= nil then return true end
+        for key in pairs(tree) do
+            if key:sub(1, #path + 1) == path .. "/" then return true end
+        end
+        return false
+    end
+    _G.fileExists = function(path)
+        if path:sub(1, #newBase) == newBase then return present(private, path:sub(#newBase + 1)) end
+        return present(old, path:sub(#base + 5))
+    end
+    local store = {}
+    local interrupted, deleteAtOpen, replaceAtOpen, createAtOpen
+    local function openFile(path)
+        if path == deleteAtOpen then private[path] = nil end
+        local data = private[path] or old[path]
+        if path == replaceAtOpen then
+            -- 私檔剛移走，Java 取得舊串流後，私檔已補回。
+            replaceAtOpen = nil
+            return old[path]
+        end
+        if path == createAtOpen then private[path] = "new" end
+        return data
+    end
+    function store:reader(path)
+        local data = openFile(path)
+        if not data or readerFails[path] then return nil end
+        local reader = makeLineReader(data)
+        if path == interrupted then
+            local first = reader.readLine
+            reader.readLine = function()
+                reader.readLine = function() return end
+                return first()
+            end
+        end
+        return reader
+    end
+    function store:exists(path) return present(private, path) or present(old, path) end
+    function store:dataInput(path)
+        local data = openFile(path)
+        if not data then return nil end
+        local offset = 0
+        return {
+            available = function() return #data - offset end,
+            read = function() offset = offset + 1; return data:byte(offset) or -1 end,
+            close = function() end,
+        }
+    end
+    local cutAt
+    function store:writer(path)
+        if not fsWorking then return nil end
+        private[path] = ""
+        return { write = function(_, part)
+            local updated = private[path] .. part
+            private[path] = cutAt and updated:sub(1, cutAt) or updated
+        end, close = function() end }
+    end
+    function store:list(dir)
+        local result, seen = {}, {}
+        for _, tree in ipairs({ private, old }) do
+            for key in pairs(tree) do
+                local name = key:sub(#dir + 2)
+                if key:sub(1, #dir + 1) == dir .. "/" and not name:find("/") and not seen[name] then
+                    result[#result + 1] = name
+                    seen[name] = true
+                end
+            end
+        end
+        return { size = function() return #result end, get = function(_, i) return result[i + 1] end }
+    end
+    _G.getModStorage = function() return store end
+    _G.getTimestamp = function() return 77 end
+    _G.ZombRand = function() return 99 end
+    local cfg, read = "NoticeBoard/settings.ini", "NoticeBoard/readstate.ini"
+    old[cfg] = "\239\187\191lang=JP\nvoice=EN\nsidebar=false\ncollapsed=keep\n"
+    old[read] = "00000000|other.txt=abcd1234\n"
+    reloadSettings()
+    cutAt = #"#NB1\nlang=JP\n"
+    check(not NBClient.setSidebarCollapsedPreference(true), "只寫到 lang 不算儲存成功")
+    cutAt = nil
+    reloadSettings()
+    check(not NBClient.setSidebarCollapsedPreference(false) and private[cfg] == "#NB1\nlang=JP\n"
+        and old[cfg]:find("collapsed=keep"), "重開時保留設定殘檔與舊偏好，不寫回預設值")
+    private[cfg] = nil
+    reloadSettings()
+    check(NBClient.setSidebarCollapsedPreference(true), "舊偏好首次變更")
+    reloadSettings()
+    check(settingsBack.lang == "JP" and settingsBack.voice == "EN" and settingsBack.sidebar
+        and NBClient.isCategoryCollapsed("keep"), "整檔保留且重開採新")
+    check(old[cfg]:find("sidebar=false"), "舊設定未動")
+    for _, bad in ipairs({ "", "broken", "#NB1\nlang=JP\n" }) do
+        private[cfg] = bad
+        reloadSettings()
+        check(not NBClient.setSidebarCollapsedPreference(false) and private[cfg] == bad, "拒寫壞設定")
+    end
+    private[cfg] = nil
+    readerFails[cfg] = true
+    reloadSettings()
+    check(not NBClient.setSidebarCollapsedPreference(false) and not private[cfg], "拒讀時不可蓋掉舊設定")
+    readerFails[cfg] = nil
+    interrupted = cfg
+    reloadSettings()
+    check(not NBClient.setSidebarCollapsedPreference(true) and private[cfg] == nil,
+        "讀完 lang 之後 Java 回零值不可寫入部分偏好")
+    interrupted = nil
+    reloadSettings()
+    local id = "10_news.txt"
+    local function mark()
+        clientState.readStateLoaded = false
+        clientState.currentSidHash = "12345678"
+        clientState.currentHashes = { [id] = "cafefeed" }
+        clientState.unread = {}
+        return NBClient.markRead(id)
+    end
+    interrupted = read
+    old[read] = old[read] .. "11111111|saved.txt=12345678\n"
+    check(not mark() and not private[read], "Java 讀取中斷不可丟掉第二個服的紀錄")
+    interrupted = nil
+    fsWorking = false
+    check(not mark() and not private[read], "開檔失敗不可宣稱已讀")
+    fsWorking = true
+    cutAt = 0
+    check(not mark() and private[read] == "", "開成功後吞寫留下空檔不能算已讀")
+    cutAt = nil
+    check(not mark() and private[read] == "" and old[read]:find("saved.txt"), "重開不覆寫被遮蔽的舊紀錄")
+    private[read] = nil
+    check(mark() and mark() and clientState.readState["00000000"]["other.txt"] == "abcd1234",
+        "首次寫入與重開保留他服已讀")
+    for _, bad in ipairs({ "", "broken", "#NB1\n12345678|a.txt=11111111\n" }) do
+        private[read] = bad
+        check(not mark() and private[read] == bad, "壞檔與缺尾不可覆蓋")
+    end
+    old[read], private[read] = nil, ""
+    check(mark() and mark(), "沒有舊根紀錄時，過去 writer 寫出的空集合可正常續寫")
+    local news, sid, mode = "NoticeBoard/EN/10_news.txt", "NoticeBoard/serverid.txt", "NoticeBoard/storage.ini"
+    local categories = "NoticeBoard/categories.txt"
+    old[news], old[sid], old[categories] = "# OLD", string.rep("a", 32), "events|EN|Old"
+    env.isClient, env.isServer = false, true
+    NBServer.onServerStarted()
+    check(serverState.started and serverState.sid == old[sid] and not private[sid]
+        and serverState.languageCaches.EN.byId[id].title == "OLD", "舊公告與 SID 唯讀")
+    sentCommands = {}
+    NBServer.onClientCommand(MODULE, "register", makePlayer("alice"), { lang = "EN" })
+    check(serverState.jobs.alice ~= nil, "衝突前已有投遞中的文字")
+    serverState.imageDirty = true
+    local beforeVersion = serverState.version
+    private[news] = "# NEW"
+    env.nowMs = env.nowMs + 3600000
+    serverState.lastMaintenanceMs = env.nowMs
+    NBServer.onTickEvenPaused()
+    NBServer.onTickEvenPaused()
+    check(not serverState.started and serverState.version == beforeVersion and #sentCommands == 0
+        and serverState.imageDirty, "輪詢發現混根當 tick 停發，後續也不結算半份清單")
+    check(private[mode] == "conflict\n", "未確認兩根不能發布")
+    NBServer.onServerStarted()
+    check(not serverState.started, "混根未解決時重開仍需封鎖")
+    for _, level in ipairs({ "admin", "None" }) do
+        sentCommands = {}
+        NBServer.onClientCommand(MODULE, "examples", makePlayer("test" .. level, level), { lang = "EN" })
+        check(#sentCommands == 1 and sentCommands[1].payload.kind == (level == "admin" and "failed" or "forbidden")
+            and not private["NoticeBoard/README.txt"], "混根拒絕重建也要依權限回覆且不寫檔")
+    end
+    local png = "NoticeBoard/images/logo.png"
+    old[png], private[news], private[mode] = "OLD", nil, nil
+    createAtOpen = news
+    NBServer.onServerStarted()
+    check(not serverState.started and NBStorage.board == "blocked", "啟動掃描途中發現新樹不可開始投遞")
+    createAtOpen, private[news] = nil, nil
+    NBServer.onServerStarted()
+    sentCommands = {}
+    NBServer.onClientCommand(MODULE, "register", makePlayer("bob"), { lang = "EN" })
+    check(serverState.started and serverState.jobs.bob and #serverState.imageQueue == 1, "圖文皆已排隊")
+    serverState.lastMaintenanceMs, serverState.imageDirty = env.nowMs, true
+    createAtOpen = png
+    NBServer.onTickEvenPaused()
+    check(not serverState.started and #sentCommands == 0 and serverState.imageDirty,
+        "非輪詢 tick 開啟圖片途中混根不可發送任何工作")
+    createAtOpen, private[news], private[png] = nil, "# NEW", "NEW"
+    local readme = "NoticeBoard/images/00_README.txt"
+    old[readme] = "archived"
+    private[mode] = "private\nconflict\n"
+    NBServer.onServerStarted()
+    check(not serverState.started, "切換標記夾帶第二個值不可啟用")
+    private[mode] = "\239\187\191  private  \n\n"
+    NBServer.onServerStarted()
+    check(serverState.started and private[readme] == readmeWritten and old[readme] == "archived"
+        and private[categories] and private[categories] ~= old[categories] and old[categories] == "events|EN|Old",
+        "有 BOM 的切換標記生效，舊範本不妨礙新樹補檔")
+    private[categories] = "events|EN|New"
+    NBServer.onServerStarted()
+    checkEqual(serverState.languageCaches.EN.byId[id].title, "NEW", "切換後只發布新內容")
+    replaceAtOpen = news
+    check(not NBReader.scanLanguage("EN", nil, nil).byId[id], "換檔瞬間不能發出舊串流的文字")
+    replaceAtOpen = png
+    NBServer.pumpImageEncode()
+    check(not serverState.imageJob and not serverState.imageEntries["logo.png"],
+        "換圖瞬間不能發出同長度的舊串流")
+    NBServer.scanImages(true)
+    deleteAtOpen = png
+    NBServer.pumpImageEncode()
+    check(not private[png] and not serverState.imageJob and not serverState.imageEntries["logo.png"],
+        "開圖時私檔消失，不可用同名舊圖建立快取")
+    deleteAtOpen = nil
+    private[png] = string.rep("n", NBImage.BYTES_PER_TICK * 2)
+    private[categories] = "aux|EN|Auxiliary\nvalid|EN|Valid\n"
+    private["NoticeBoard/EN/COM1.md"] = "reserved"
+    private["NoticeBoard/EN/bad..txt"] = "invalid path"
+    private["NoticeBoard/images/con.png"] = "reserved"
+    local scan = NBReader.scanAll(nil, nil)
+    check(#scan.categories.keys == 1 and scan.categories.keys[1] == "valid"
+        and scan.categories.issues[1].kind == "category-key", "RC4 保留目錄名不進入列舉")
+    check(#scan.languages.EN.files == 1 and #scan.languages.EN.issues == 2, "保留名與連點檔名不進入讀取")
+    NBServer.scanImages(false)
+    check(#serverState.imageQueue == 1 and serverState.imageIssues[1].kind == "img-invalid-name",
+        "保留圖名不排入編碼")
+    private["NoticeBoard/EN/COM1.md"], private["NoticeBoard/EN/bad..txt"] = nil, nil
+    private["NoticeBoard/images/con.png"] = nil
+    local originalExists, originalSep = fileExists, getFileSeparator
+    old["NoticeBoard/EN/news.ONLY.txt"], private["NoticeBoard/EN/news.only.txt"] = "# OLD", "# PRIVATE"
+    old["NoticeBoard/images/Logo.png"], old["NoticeBoard/images/old image.png"] = "old", "invalid"
+    _G.fileExists = function(path)
+        path = path:gsub("noticeboard/en/", "NoticeBoard/EN/"):gsub("ONLY", "only")
+        return originalExists((path:gsub("noticeboard/images/", "NoticeBoard/images/"):gsub("Logo.png", "logo.png")))
+    end
+    NBServer.scanImages(true)
+    check(#serverState.imageIssues == 0 and serverState.imageQueue[1] == "logo.png",
+        "忽略舊樹非法圖名和同檔別名，不蓋過新樹拼法")
+    for _, sep in ipairs({ "\\", "/" }) do
+        _G.getFileSeparator = function() return sep end
+        local en = NBReader.scanLanguage("EN", nil, nil)
+        local ch = NBReader.composeLanguage({ EN = en }, "CH", "EN", nil)
+        check(#en.files == 2 and en.byId["news.only.txt"] and #ch.files == 1 and ch.byId[id],
+            "大小寫別名不可讓 .only 公告跨語系發布：" .. sep)
+    end
+    _G.fileExists, _G.getFileSeparator = originalExists, originalSep
+    private["NoticeBoard/EN/news.ONLY.txt"] = "# distinct"
+    local distinct = NBReader.scanLanguage("EN", nil, nil)
+    check(distinct.byId["news.only.txt"] and distinct.byId["news.ONLY.txt"], "區分大小寫時兩份實體檔皆保留")
+    private["NoticeBoard/EN/news.only.txt"], private["NoticeBoard/EN/news.ONLY.txt"] = nil, nil
+    NBServer.pumpImageEncode()
+    check(serverState.imageJob and serverState.imageJob.size == #private[png], "同名圖取自私有目錄")
+    private[png], private[categories] = nil, nil
+    deleteAtOpen = news
+    check(not NBReader.scanLanguage("EN", nil, nil).byId[id], "開檔瞬間刪新也不能讀舊文")
+    deleteAtOpen = nil
+    NBServer.refresh("poll", false)
+    NBServer.pumpImageEncode()
+    check(not serverState.imageJob and not serverState.imageEntries["logo.png"], "刪掉編碼中的圖不能讀回舊圖")
+    check(not serverState.languageCaches.EN.byId[id] and #NBReader.scanCategories().keys == 0,
+        "刪除後聯集不可復活舊文與分類")
+    for _, bad in ipairs({ "", "bad", old[sid] .. "\nextra" }) do
+        private[sid] = bad
+        NBServer.onServerStarted()
+        check(serverState.started and private[sid] == bad and serverState.sid ~= old[sid],
+            "壞 SID 不覆蓋也不靜默改讀舊 ID")
+        checkEqual(#serverState.languageCaches.EN.files, 0, "刪空後重開不重建、不復活")
+    end
+    private[sid], old[sid] = nil, nil
+    NBServer.onServerStarted()
+    local created = serverState.sid
+    NBServer.onServerStarted()
+    check(created == serverState.sid and private[sid] == created .. "\n", "新 SID 驗證後重開沿用")
+    env.isServer = false
+    NBServer.onServerStarted()
+    checkEqual(serverState.sid, "SP", "SP 已讀分區不依啟動時間改變")
+    local function reopen(text)
+        private[news] = text
+        NBServer.onServerStarted()
+        local cache = serverState.languageCaches.EN
+        NBReader.resetReceiver()
+        clientState.readStateLoaded, clientState.readState = false, {}
+        NBReader.receive(MODULE, "manifest", { v = 1, sid = serverState.sid, files = cache.manifestFiles, lang = "EN" })
+        NBReader.receive(MODULE, "chunk", { v = 1, id = id, i = 1, part = cache.byId[id].chunks[1] })
+        check(NBReader.getSnapshot() and clientState.currentSnapshot == NBReader.getSnapshot(), "SP 已交付新快照")
+    end
+    reopen("# One")
+    check(NBClient.isUnread(id) and NBClient.markRead(id), "SP 首次已讀可落地")
+    reopen("# One")
+    check(not NBClient.isUnread(id), "SP 重開讀回已讀，不需重新點選")
+    reopen("# Two")
+    check(NBClient.isUnread(id), "SP 內容變更應重新未讀")
+    _G.getModStorage, _G.fileExists = nil, nil
 end)()
 
 print = realPrint

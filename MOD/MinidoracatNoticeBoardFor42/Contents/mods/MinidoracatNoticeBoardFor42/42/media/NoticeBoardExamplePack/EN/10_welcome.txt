@@ -9,12 +9,13 @@ open the button menu again and pick CH.
 
 ## Where the files live
 
-Notices live in the server's `Zomboid/Lua/NoticeBoard/` folder, never inside the
-mod, so editing them never needs a mod update. The server re-reads them every
-poll cycle and pushes the changes to everyone online.
+Under the server's data directory, use `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`
+on 42.23 or `Lua/NoticeBoard/` on 42.22. When upgrading, stop the server, back up
+and verify the whole board before switching. Never edit both copies.
+The server checks for changes each poll cycle and sends them to everyone online.
 
 ```text
-Zomboid/Lua/NoticeBoard/
+NoticeBoard/
     README.txt          notes for the admin, not a notice
     categories.txt      declares the category folders (optional)
     images/             PNG files, synced to every player

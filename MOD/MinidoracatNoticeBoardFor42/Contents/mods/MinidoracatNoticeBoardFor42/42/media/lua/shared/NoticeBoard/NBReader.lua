@@ -5,6 +5,10 @@ if not NBImage then
     require "NoticeBoard/NBImage"
 end
 
+if not NBStorage then
+    require "NoticeBoard/NBStorage"
+end
+local Storage = NBStorage
 local Core = NBCore
 local Image = NBImage
 if not Core or not Image then
@@ -125,15 +129,16 @@ end
 local function readAllLines(path, maxUnits, maxLines)
     local reader = nil
     local ok, result = pcall(function()
-        reader = getFileReader(path, false)
-        if not reader then
-            return nil
-        end
+        if not Storage.published(path) then return nil end
+        reader = Storage.reader(path)
+        if not reader then return nil end
+        -- 開檔前若剛好被刪，reader 可能已回退到另一根。
+        if not Storage.published(path) then error("notice source changed") end
 
         local lines = {}
         local units = 0
         while true do
-            local line = reader:readLine()
+            local line = Storage.line(reader:readLine())
             if line == nil then
                 break
             end
@@ -149,6 +154,16 @@ local function readAllLines(path, maxUnits, maxLines)
 
         reader:close()
         reader = nil
+        if Storage.overlaps(path) then
+            reader = Storage.reader(path)
+            if not reader or not Storage.published(path) then error("notice source changed") end
+            for i = 1, #lines do
+                if Storage.line(reader:readLine()) ~= lines[i] then error("notice source changed") end
+            end
+            if Storage.line(reader:readLine()) ~= nil then error("notice source changed") end
+            reader:close()
+            reader = nil
+        end
         return lines
     end)
 
@@ -171,24 +186,20 @@ local function readNoticeFile(language, category, fileName)
 end
 
 local function listLanguageFileNames(language, category)
-    local ok, files = pcall(function()
-        return listFilesInZomboidLuaDirectory(categoryDirectory(language, category))
-    end)
-    if not ok then
-        return nil, tostring(files)
-    end
-    if not files then
-        return {}, nil
-    end
-
     local result = {}
-    local index
-    for index = 0, files:size() - 1 do
-        local fileName = files:get(index)
-        if isNoticeFile(fileName) then
-            result[#result + 1] = fileName
+    local ok, err = pcall(function()
+        local directory = categoryDirectory(language, category)
+        local files = Storage.list(directory)
+        if not files then error("notice listing unavailable") end
+        local aliases = Storage.board == "private" and {} or nil
+        for index = 0, files:size() - 1 do
+            local name = files:get(index)
+            if isNoticeFile(name) and Storage.listed(directory, name, aliases) then
+                result[#result + 1] = name
+            end
         end
-    end
+    end)
+    if not ok then return nil, tostring(err) end
     Core.sortSafe(result, fileNameLess)
     return result, nil
 end
@@ -343,7 +354,7 @@ function NBReader.scanCategories(previous)
                 key = trim(key)
                 language = trim(language)
                 label = trim(label)
-                if not isValidCategoryKey(key) then
+                if not isValidCategoryKey(key) or not Storage.validName(key) then
                     addIssue("category-key", index)
                 elseif not isSupportedLanguage(language) then
                     addIssue("category-lang", index, key)
@@ -525,7 +536,7 @@ function NBReader.listLanguageFiles(language, category)
     if not isSupportedLanguage(language) then
         return nil, "unsupported language"
     end
-    if category ~= nil and category ~= "" and not isValidCategoryKey(category) then
+    if category ~= nil and category ~= "" and (not isValidCategoryKey(category) or not Storage.validName(category)) then
         return nil, "invalid category"
     end
     return listLanguageFileNames(language, category or "")
@@ -624,7 +635,7 @@ local function scanDirectory(result, language, category, previous, previousById)
         -- producer 必須套用與 receiver validateDescriptor 相同的 id 契約：否則超長或含 | = 控制字元
         -- 的合法檔名進了 manifest，接收端會拒絕整份 manifest → 公告永遠無法發布。跳過並記錄給服主。
         if string.len(fileName) > NBReader.MAX_ID_UTF16
-            or string.find(fileName, "[%c|=]") ~= nil then
+            or string.find(fileName, "[%c|=]") ~= nil or not Storage.validName(fileName) then
             result.issues[#result.issues + 1] = {
                 kind = "invalid-id",
                 language = language,

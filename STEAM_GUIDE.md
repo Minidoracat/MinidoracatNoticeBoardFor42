@@ -23,11 +23,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [/list]
 === 🧰 公告放在哪裡
 {{img:03-server-language-folders.jpg}}
-公告放在 Zomboid 資料夾的 [b]Lua/NoticeBoard/[/b]，不在 MOD 裡；改公告不必重新發布任何 Workshop 項目。
+公告放在主機的 Zomboid 資料夾（指定 -cachedir 時用該目錄），合作與單人用開房玩家本機的資料夾。改公告不必更新 MOD。
 [list]
-[*] [b]專用伺服器[/b]：伺服器主機的 Zomboid/Lua/NoticeBoard/（啟動參數有指定 -cachedir 時，改用該目錄）
-[*] [b]開房合作（Co-op）與單人[/b]：開房玩家本機的 %USERPROFILE%/Zomboid/Lua/NoticeBoard/
+[*] [b]42.23[/b]：mod_storage/minidoracatnoticeboardfor42/NoticeBoard/
+[*] [b]42.22[/b]：Lua/NoticeBoard/。升級後只有舊公告時仍讀舊目錄，不能重建範例。
 [/list]
+[b]升級舊服[/b]：停服備份兩個目錄，在新目錄合併並逐檔核對公告、分類、圖片和 serverid.txt，保留主機最新的設定和已讀。把舊公告移至兩個目錄以外，最後在新目錄的 storage.ini 只寫一行 private，再開服。兩邊都有公告卻未確認切換時會暫停發布；切換後刪文不會讀回舊版。不要刪 storage.ini。
 [h3]語系資料夾[/h3]
 [list]
 [*] [b]一個語系一個子資料夾[/b]：用 PZ 語系代碼（大寫），例如 NoticeBoard/EN/、CH/（繁中）、CN/（簡中）、JP/。
@@ -207,7 +208,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [h3]改了公告，玩家沒看到？[/h3]
 [list]
 [*] 最慢等一個輪詢間隔，或由管理員按「重新載入」。
-[*] 還是沒有就確認：檔案在 Zomboid/Lua/NoticeBoard/ 而不是 MOD 資料夾、語系資料夾代碼是大寫、分類有宣告、檔名只用 ASCII。
+[*] 還是沒有就檢查 log 的 notice root=、語系目錄是否大寫、分類有沒有宣告、檔名是否只用 ASCII。
 [*] 伺服器 log 裡帶 [MinidoracatNoticeBoardFor42] 的行會寫出檔案被跳過的原因。
 [/list]
 [h3]圖片只顯示方括號？[/h3]
