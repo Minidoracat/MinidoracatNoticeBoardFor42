@@ -79,7 +79,7 @@
   "IGUI_MinidoracatNB_SearchHitPosition": "本篇第 %1 处，共 %2 处",
   "IGUI_MinidoracatNB_SearchNoHitHere": "本篇没有匹配的内容",
   "IGUI_MinidoracatNB_SearchNoResults": "找不到匹配「%1」的公告。按 Esc 或搜索框右侧的清除按钮可清除搜索。",
-  "IGUI_MinidoracatNB_WhatsNew": "公告栏界面改版：语音、声音、音量与提示音开关都移到公告栏的「设置」窗口。",
+  "IGUI_MinidoracatNB_WhatsNew": "点搜索框左下方，只看尚未查看的公告。声音和音量移到「设置」。",
   "IGUI_MinidoracatNB_OptShowButtonTip": "画面上的服务器公告栏按钮，点击开关公告栏。有家族工具栏时它在工具栏里，没有时是可拖动的浮动按钮。隐藏后可用快捷键开关公告栏（在「选项 ￫ 按键设置 ￫ Minidoracat 公告栏」设置）；有新公告时仍会依服务器设置自动弹出。",
   "IGUI_MinidoracatNB_Settings": "设置",
   "IGUI_MinidoracatNB_Admin": "服务器管理",

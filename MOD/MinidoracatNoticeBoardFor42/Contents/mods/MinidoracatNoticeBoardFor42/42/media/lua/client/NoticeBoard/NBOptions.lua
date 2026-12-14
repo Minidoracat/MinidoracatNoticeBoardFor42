@@ -94,7 +94,7 @@ do
         and UI.CAPABILITIES and UI.CAPABILITIES.whatsNew == true and UI.WhatsNew then
         UI.WhatsNew.register({
             modId = "MinidoracatNoticeBoardFor42",
-            since = "0.11.0",
+            since = "0.12.0",
             name = "UI_optionscreen_binding_MinidoracatNoticeBoard",
             text = "IGUI_MinidoracatNB_WhatsNew",
         })

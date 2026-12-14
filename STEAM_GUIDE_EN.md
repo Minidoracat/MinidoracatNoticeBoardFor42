@@ -113,14 +113,15 @@ The search box at the top of the sidebar searches every notice in the current no
 [*] [b]Type a keyword[/b]: the list keeps only notices with matches, with every category expanded. Case and extra spaces don't matter.
 [*] [b]Typing doesn't switch notices[/b]: it never switches the open notice or marks anything as read.
 [*] [b]Enter[/b]: opens the first matching notice and scrolls to the match. Every match is highlighted, with an outline around the current one. The bar above the notice shows your position and lets you move between matches or clear the search even with the sidebar closed.
-[*] [b]Next / previous[/b]: press Enter again for the next match; after the last match in a notice it moves on to the next notice. Shift+Enter goes back.
+[*] [b]Next / previous[/b]: press Enter again for the next match; after the last match in a notice it moves on to the next notice. Shift+Enter goes back. From the first match it wraps to the last match in the last matching notice.
 [*] [b]End the search[/b]: press Esc or the clear button in the search box; the list goes back to how you had it expanded.
 [*] [b]What counts[/b]: only text you can see; link addresses, image paths and Markdown symbols are ignored.
 [/list]
 === 🧰 Lots of notices
 {{img:01-unread-en.jpg}}
 [list]
-[*] [b]Unread only[/b]: click the unread count to list notices that were unread at that moment. They stay on the list as you read them. Click again to show all notices. A search takes precedence over this filter.
+[*] [b]Unread only[/b]: click the unread count to list notices that were unread at that moment. They stay on the list as you read them. Reopening the board refreshes the list. Click the count again to show all notices. A search takes precedence over this filter.
+[*] [b]Updates while reading[/b]: the board keeps your place and marks the new version unread. Choose "Read from the top", switch away and back, or reopen the board to see the start and mark it read.
 [*] [b]Unread count[/b]: the top of the list shows "Unread: N", and each category shows how many of its notices are unread next to the red dot, even when collapsed.
 [*] [b]Previous / next[/b]: the arrows below the notice move through the list in order; the text between them shows "N of M".
 [*] [b]Next unread[/b]: jumps to the next notice you haven't read and opens its category if needed. There is no "mark all as read"; players read them one by one.
@@ -136,6 +137,7 @@ The search box at the top of the sidebar searches every notice in the current no
 [/list]
 === 🧰 Board button & shortcut
 [list]
+[*] [b]Unread badge[/b]: the speaker icon on the family toolbar shows the number of unread notices.
 [*] [b]Shown by default[/b]: the speaker icon in the family toolbar, or a draggable floating speaker button when there is no toolbar.
 [*] [b]Hide it[/b]: in the notice board settings under Options → MODS, untick "Show Server Notice Board button" and press Apply; it takes effect at once.
 [*] [b]While hidden[/b]: new notices don't bring the button back, and the board still pops up following the server's popup mode.

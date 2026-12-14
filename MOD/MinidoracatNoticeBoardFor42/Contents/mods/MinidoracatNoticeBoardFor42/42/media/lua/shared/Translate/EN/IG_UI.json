@@ -79,7 +79,7 @@
   "IGUI_MinidoracatNB_SearchHitPosition": "%1 of %2 in this notice",
   "IGUI_MinidoracatNB_SearchNoHitHere": "No matches in this notice",
   "IGUI_MinidoracatNB_SearchNoResults": "No notices match: %1. Press Esc or the clear button in the search box to clear the search.",
-  "IGUI_MinidoracatNB_WhatsNew": "New look for the notice board: voice, voice actor, volume and the notice sound switch are now in its Settings window.",
+  "IGUI_MinidoracatNB_WhatsNew": "Click the unread count to show unread notices only. Voice and volume are now in Settings.",
   "IGUI_MinidoracatNB_OptShowButtonTip": "The Server Notice Board button on screen; click it to open or close the notice board. With the family toolbar it is a slot in the toolbar, otherwise it is a draggable floating button. When hidden, open the board with its shortcut (set it under Options › Key Bindings › Minidoracat Notice Board). New notices still open the board automatically, depending on the server settings.",
   "IGUI_MinidoracatNB_Settings": "Settings",
   "IGUI_MinidoracatNB_Admin": "Server admin",
