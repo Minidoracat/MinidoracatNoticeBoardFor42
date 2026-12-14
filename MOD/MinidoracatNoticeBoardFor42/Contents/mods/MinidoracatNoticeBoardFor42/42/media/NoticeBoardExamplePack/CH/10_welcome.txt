@@ -7,7 +7,7 @@
 
 ## 檔案放在哪裡
 
-42.23 的公告放在伺服器資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`，42.22 用 `Lua/NoticeBoard/`。
+公告放在伺服器資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`；42.22 時期的舊公告在 `Lua/NoticeBoard/`。
 舊服請先停服、備份並核對整份公告，再切換目錄；不要同時編輯兩份。伺服器每輪輪詢會把變更推送給在線玩家。
 
 ```text

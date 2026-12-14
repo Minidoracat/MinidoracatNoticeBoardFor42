@@ -1122,28 +1122,32 @@ local function pathForHome(home)
     _G.NBImageCache = RealImageCache
     RealImageCache.state = nil
     dofile(MEDIA_LUA .. "client/NoticeBoard/NBImageCache.lua")
-    local originalInput, originalTime = getFileInput, getTimestampMs
-    local originalList = listFilesInZomboidLuaDirectory
-    _G.listFilesInZomboidLuaDirectory = function() return { size = function() return 0 end } end
-    _G.getTimestampMs = function() return 20000 end
-    _G.getFileInput = function()
-        local i = 0
-        return { available = function() return 8 end, close = function() end,
-            read = function() i = i + 1; return READY_HASH:byte(i) end }
+    local originalStorage, originalExists, originalTime = getModStorage, fileExists, getTimestampMs
+    -- 私根裡圖與完成標記都在（各 8 bytes，標記內容＝hash）。
+    _G.getModStorage = function()
+        return {
+            list = function() return { size = function() return 0 end } end,
+            dataInput = function()
+                local i = 0
+                return { available = function() return 8 end, close = function() end,
+                    read = function() i = i + 1; return READY_HASH:byte(i) end }
+            end,
+        }
     end
+    _G.fileExists = function() return true end
+    _G.getTimestampMs = function() return 20000 end
     local receiver = NBReader.getReceiverState()
     receiver.images = { { name = "logo.png", h = READY_HASH, b = 8, n = 1 } }
     receiver.imagesSignature = READY_HASH
     RealImageCache.onTick()
     local path = RealImageCache.pathForHash(READY_HASH)
-    _G.getFileInput, _G.getTimestampMs = originalInput, originalTime
-    _G.listFilesInZomboidLuaDirectory = originalList
+    _G.getModStorage, _G.fileExists, _G.getTimestampMs = originalStorage, originalExists, originalTime
     _G.NBImageCache = cacheStub
     return path
 end
 
 checkEqual(pathForHome("C:/Users/Ann/Documents"),
-    "C:/Users/Ann/Documents/Lua/NoticeBoard/cache/10_46_0_46_0_46_7_95_16261_abcd1234.png",
+    "C:/Users/Ann/Documents/mod_storage/minidoracatnoticeboardfor42/NoticeBoard/cache/10_46_0_46_0_46_7_95_16261_abcd1234.png",
     "乾淨家目錄必須算得出快取路徑（連組出來的路徑一起驗，不能只驗非 nil）")
 check(pathForHome("C:/Users/FRED/Documents") ~= nil,
     "顏色類字樣不得讓整個圖片快取停用（護欄在 NBPanel 那端救得回來）")

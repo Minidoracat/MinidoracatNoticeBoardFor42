@@ -6,9 +6,8 @@ local PRIVATE = "mod_storage" .. SEP .. "minidoracatnoticeboardfor42" .. SEP
 local LEGACY = "Lua" .. SEP
 
 function Storage.prefix(legacy)
-    -- compat-4222: 穩定後刪 API 判斷，保留 legacy 參數以定位舊檔。
-    if getModStorage ~= nil and not legacy then return PRIVATE end
-    return LEGACY
+    if legacy then return LEGACY end
+    return PRIVATE
 end
 
 function Storage.absolute(path, legacy)
@@ -19,8 +18,6 @@ end
 
 -- 判斷單一實體根，不能用 ModStorage.exists（它和 reader 一樣會回退）。
 function Storage.present(path, legacy)
-    -- compat-4222: 穩定後刪 cacheFileExists 分支，保留兩個實體根的 fileExists。
-    if getModStorage == nil then return cacheFileExists(path) == true end
     local found = fileExists(Storage.absolute(path, legacy))
     if type(found) ~= "boolean" then error("storage probe failed") end
     return found
@@ -43,48 +40,32 @@ function Storage.firstLine(reader)
 end
 
 function Storage.reader(path)
-    local reader, exists
-    if getModStorage ~= nil then
-        local storage = getModStorage()
-        reader = storage:reader(path)
-        if not reader then exists = storage:exists(path) end
-    -- compat-4222: 穩定後刪舊 reader／存在性查詢，保留讀取錯誤防護。
-    else
-        reader = getFileReader(path, false)
-        if not reader then exists = cacheFileExists(path) end
-    end
+    local storage = getModStorage()
+    local reader = storage:reader(path)
+    local exists
+    if not reader then exists = storage:exists(path) end
     if not reader and exists ~= false then error("existing file unreadable: " .. path) end
     return reader
 end
 
 function Storage.writer(path)
-    if getModStorage ~= nil then return getModStorage():writer(path) end
-    -- compat-4222: 穩定後刪 getFileWriter，保留 writer。
-    return getFileWriter(path, true, false)
+    return getModStorage():writer(path)
 end
 
 function Storage.input(path)
-    if getModStorage ~= nil then return getModStorage():dataInput(path) end
-    -- compat-4222: 穩定後刪 getFileInput，保留 dataInput。
-    return getFileInput(path)
+    return getModStorage():dataInput(path)
 end
 
 function Storage.output(path)
-    if getModStorage ~= nil then return getModStorage():dataOutput(path) end
-    -- compat-4222: 穩定後刪 getFileOutput，保留 dataOutput。
-    return getFileOutput(path)
+    return getModStorage():dataOutput(path)
 end
 
 function Storage.list(path)
-    if getModStorage ~= nil then return getModStorage():list(path) end
-    -- compat-4222: 穩定後刪舊列舉，保留 list 及來源篩選。
-    return listFilesInZomboidLuaDirectory(path)
+    return getModStorage():list(path)
 end
 
 -- ModStorage 對路徑的每段都查保留名稱，Java 拋錯即使被 pcall 接住仍會記引擎錯誤。
 function Storage.validName(name)
-    -- compat-4222: 穩定後刪舊引擎放行，保留路徑與保留名檢查。
-    if getModStorage == nil then return true end
     if string.find(name, "..", 1, true) or string.find(name, "[/\\]") then return false end
     local stem = string.upper(string.match(name, "^[^.]*"))
     return stem ~= "CON" and stem ~= "PRN" and stem ~= "AUX" and stem ~= "NUL"
@@ -93,8 +74,6 @@ end
 
 -- server 在啟動時選定整棵管理樹。舊樹唯讀；若有人中途放入私檔，不可讀到遮蔽它的新內容。
 function Storage.published(path)
-    -- compat-4222: 穩定後刪單根放行，保留舊公告與已切換樹的區分。
-    if getModStorage == nil then return true end
     if Storage.board == "private" then return Storage.present(path, false) end
     if Storage.board ~= "legacy" then return false end
     if Storage.present(path, false) then

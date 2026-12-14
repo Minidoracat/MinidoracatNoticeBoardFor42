@@ -9,8 +9,8 @@ open the button menu again and pick CH.
 
 ## Where the files live
 
-Under the server's data directory, use `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`
-on 42.23 or `Lua/NoticeBoard/` on 42.22. When upgrading, stop the server, back up
+Under the server's data directory, use `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`.
+Boards from 42.22 stay in `Lua/NoticeBoard/`. When upgrading, stop the server, back up
 and verify the whole board before switching. Never edit both copies.
 The server checks for changes each poll cycle and sends them to everyone online.
 

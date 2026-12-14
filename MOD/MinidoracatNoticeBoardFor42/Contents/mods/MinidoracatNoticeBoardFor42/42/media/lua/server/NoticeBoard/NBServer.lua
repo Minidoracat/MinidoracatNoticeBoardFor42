@@ -64,8 +64,8 @@ Edit this file to publish your own notice.
 
 - One file becomes one item in the notice list.
 - Put files in NoticeBoard/<LANG>/ or a declared category folder.
-- 42.23: mod_storage/minidoracatnoticeboardfor42/NoticeBoard/ under your cachedir.
-- 42.22: Lua/NoticeBoard/ under your cachedir.
+- Notices live in mod_storage/minidoracatnoticeboardfor42/NoticeBoard/ under your cachedir.
+- Boards from 42.22 stay in Lua/NoticeBoard/; read the admin guide before moving them.
 ]]
 
 -- 範例包（admin 面板「重建範例」按鈕）：把 MOD 內建的範例公告**直接寫進 live tree**
@@ -345,8 +345,6 @@ local function hasBoard(legacy)
 end
 
 local function selectBoard(polling)
-    -- compat-4222: 穩定後刪舊版單根初始化，保留 RC4 升級讀舊樹。
-    if getModStorage == nil then return "single", true end
     if Storage.present(BOARD_MODE, false) then
         local mode, err = readSingleLine(BOARD_MODE, true)
         if mode ~= "private" or not Storage.present(BOARD_MODE, false) then
@@ -370,17 +368,8 @@ end
 -- 「這個路徑上確定沒有檔案」。**探測失敗一律回 false**：分不清「不存在」與「讀不到」時，
 -- 不寫才不會蓋掉服主已經放在那裡的內容。所有 ensure*（只在檔案不存在時建立）共用這一支。
 local function isFileAbsent(path)
-    if getModStorage ~= nil then
-        local ok, exists = pcall(Storage.present, path, false)
-        return ok and not exists
-    end
-    -- compat-4222: 穩定後刪舊 reader 探測，保留私根存在性檢查。
-    local reader = nil
-    local probeOk = pcall(function()
-        reader = Storage.reader(path)
-    end)
-    closeReader(reader)
-    return probeOk and reader == nil
+    local ok, exists = pcall(Storage.present, path, false)
+    return ok and not exists
 end
 
 local function writeBootstrapFile(language, content)
@@ -560,7 +549,7 @@ local examplePackManifest = Core.examplePackFiles
 -- 還原成出貨版本並立刻生效」。安全邊界是「只碰這 5 個固定相對路徑」——另一個語系的目錄、
 -- images/、以及服主自己新增的公告檔全部不在其中。
 local function writeExamplePack(language)
-    if getModStorage ~= nil and Storage.board ~= "private" then
+    if Storage.board ~= "private" then
         logLine(Storage.board == "legacy" and "examples blocked: migrate Lua/NoticeBoard before rebuilding"
             or "examples blocked: check NoticeBoard/storage.ini and the startup log")
         return BOARD_MODE

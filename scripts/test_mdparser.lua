@@ -2437,6 +2437,56 @@ function listFilesInZomboidLuaDirectory(directory)
     }
 end
 
+-- 42.23 起只有 ModStorage。預設樁把私根接到上面的記憶體檔案系統（舊根 Lua/ 是空的），
+-- 每次呼叫才取全域樁，測試中途換掉 getFileReader 等函式也照樣生效。
+-- 用 do 區塊與 env：主 chunk 的 local 名額已經貼著 Lua 的 200 上限。
+do
+    local privateBase = "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/"
+    -- fileExists 本身拋錯（權限、磁碟）：分不清「不存在」與「查不到」。
+    env.probeFails = {}
+    local function present(relative)
+        if env.probeFails[relative] then error("io error on " .. relative) end
+        if cacheFileExists(relative) then return true end
+        local image = string.match(relative, "^NoticeBoard/images/(.+)$")
+        if image and imageSizes[image] ~= nil then return true end
+        -- 列舉樁列出的名字就是私根裡的實體檔。
+        local directory, name = string.match(relative, "^(.+)/([^/]+)$")
+        local listed = directory and scannedNames[directory]
+        if listed then
+            for index = 1, #listed do
+                if listed[index] == name then return true end
+            end
+        end
+        local prefix = relative .. "/"
+        if prefix == "NoticeBoard/images/" and next(imageSizes) ~= nil then return true end
+        for key in pairs(diskFiles) do
+            if string.sub(key, 1, #prefix) == prefix then return true end
+        end
+        return false
+    end
+    local storage = {
+        reader = function(_, path) return getFileReader(path) end,
+        exists = function(_, path) return present(path) end,
+        writer = function(_, path) return getFileWriter(path, true, false) end,
+        dataInput = function(_, path) return getFileInput(path) end,
+        dataOutput = function(_, path) return getFileOutput(path) end,
+        list = function(_, path) return listFilesInZomboidLuaDirectory(path) end,
+    }
+    function env.useDefaultStorage()
+        -- 等同已切換到新根的伺服器；要測舊樹或混根的區塊自己換樁、跑 onServerStarted。
+        NBStorage.board = "private"
+        _G.getModStorage = function() return storage end
+        _G.fileExists = function(path)
+            if string.sub(path, 1, #privateBase) ~= privateBase then return false end
+            return present(string.sub(path, #privateBase + 1))
+        end
+    end
+    function getMyDocumentFolder()
+        return "C:/Users/Player/Zomboid"
+    end
+    env.useDefaultStorage()
+end
+
 -- 在線玩家清單（Java ArrayList 形狀：size() ＋ 0-based get()，同上面的目錄列舉樁）。
 -- rebuildOnlinePlayers 每個維護輪都會呼叫它，而所有 per-player 桶（registrations、
 -- rejectLogAt、reload／examples 冷卻、imgCooldownAt）的清理全靠它的結果，
@@ -3834,11 +3884,11 @@ end)()
         "服主的分類設定絕不可被模板覆蓋")
 
     diskFiles[CATEGORY_PATH] = nil
-    readerFails[CATEGORY_PATH] = true
+    env.probeFails[CATEGORY_PATH] = true
     checkEqual(NBServer.ensureCategoriesFile(), false, "探測失敗時不得寫檔")
     checkEqual(diskFiles[CATEGORY_PATH], nil,
         "分不清『不存在』與『讀不到』時不寫，才不會蓋掉服主的設定")
-    readerFails[CATEGORY_PATH] = nil
+    env.probeFails[CATEGORY_PATH] = nil
 
     diskFiles[CATEGORY_PATH] = nil
     fsWorking = false
@@ -5667,10 +5717,11 @@ checkEqual(NBImage.isValidName("00_README.txt"), false, "說明檔本身不得�
 
 -- 探測本身拋錯（分不清「不存在」與「讀不到」）：什麼都不寫，才不會蓋掉服主的筆記。
 diskFiles = {}
-readerFails["NoticeBoard/images/00_README.txt"] = true
+scannedNames["NoticeBoard/images"] = nil
+env.probeFails["NoticeBoard/images/00_README.txt"] = true
 checkEqual(NBServer.ensureImagesReadme(), false, "探測失敗時不得寫入說明檔")
 checkEqual(diskFiles["NoticeBoard/images/00_README.txt"], nil, "探測失敗時不得留下任何檔案")
-readerFails["NoticeBoard/images/00_README.txt"] = nil
+env.probeFails["NoticeBoard/images/00_README.txt"] = nil
 
 diskFiles = {}
 checkEqual(NBServer.ensureImagesReadme(), true, "說明檔不存在時必須寫一份")
@@ -6080,7 +6131,7 @@ end)()
     check(Cache.isReady(HASH_A), "同一台伺服器寫下的快取必須命中")
     checkEqual(
         Cache.pathForHash(HASH_A),
-        "C:/Users/Player/Zomboid/Lua/NoticeBoard/cache/" .. STEM_A .. ".png",
+        "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/NoticeBoard/cache/" .. STEM_A .. ".png",
         "快取路徑必須是 <連線位址>_<hash>.png"
     )
 
@@ -6130,7 +6181,7 @@ end)()
     env.isClient = true
     tick(4)
     checkEqual(Cache.pathForHash(HASH_A),
-        "C:/Users/Player/Zomboid/Lua/NoticeBoard/cache/" .. STEM_A .. ".png",
+        "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/NoticeBoard/cache/" .. STEM_A .. ".png",
         "回到原本那台 MP 時命名空間必須跟著回來，不得卡在 sp")
 
     -- (3) **消毒必須單射**。這是整個命名空間隔離真正站得住的那一條：不同來源只要映射到
@@ -6169,7 +6220,7 @@ end)()
     tick(4)
     checkEqual(
         Cache.pathForHash(HASH_A),
-        "C:/Users/Player/Zomboid/Lua/NoticeBoard/cache/" .. dirtyStem .. ".png",
+        "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/NoticeBoard/cache/" .. dirtyStem .. ".png",
         "位址裡的標點必須轉義成 _<字碼>_，不得原樣進 RichText 路徑"
     )
     check(string.match(dirtyStem, "^[a-z0-9_]+$") ~= nil,
@@ -6188,7 +6239,7 @@ end)()
     tick(4)
     checkEqual(
         Cache.pathForHash(HASH_A),
-        "C:/Users/Player/Zomboid/Lua/NoticeBoard/cache/" .. ipv6Stem .. ".png",
+        "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/NoticeBoard/cache/" .. ipv6Stem .. ".png",
         "完整形 IPv6 必須完整轉義保留，不得截斷後補 hash（DJB2 可解，等於沒有隔離）"
     )
 
@@ -6325,7 +6376,7 @@ end)()
         tick(2)
         checkEqual(Cache.pathForHash(realHash), actual, "重開仍命中新下載的圖")
         clearLog()
-        _G.fileExists, _G.getModStorage = nil, nil
+        env.useDefaultStorage()
     end
 
     -- (6) LRU 淘汰：分批、挑最舊、正在用的不動
@@ -7156,7 +7207,7 @@ end)()
     check(not NBClient.isUnread(id), "SP 重開讀回已讀，不需重新點選")
     reopen("# Two")
     check(NBClient.isUnread(id), "SP 內容變更應重新未讀")
-    _G.getModStorage, _G.fileExists = nil, nil
+    env.useDefaultStorage()
 end)()
 
 print = realPrint

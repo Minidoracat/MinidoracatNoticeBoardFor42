@@ -201,17 +201,14 @@ PZAPI = { ModOptions = {
         end
     end,
 } }
-_G.getFileReader = function()
+-- 原版主檔只經 GameFile.MOD_OPTIONS 讀（Java ArrayList 形狀：size() ＋ 0-based get()）。
+_G.GameFile = { MOD_OPTIONS = { lines = function()
     local lines = { "VERSION=1" }
     for _, line in pairs(ini) do
         lines[#lines + 1] = line
     end
-    local i = 0
-    return {
-        readLine = function() i = i + 1; return lines[i] end,
-        close = function() end,
-    }
-end
+    return { size = function() return #lines end, get = function(_, i) return lines[i + 1] end }
+end } }
 
 -- ---------- NBPanel／NBClient／NBToast／NBFloatButton stub ----------
 local toasts, calls = {}, { previews = 0, stops = 0, reloads = 0, examples = {}, resets = 0, applied = 0 }

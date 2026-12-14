@@ -1,5 +1,4 @@
 require "PZAPI/ModOptions"
-require "NoticeBoard/NBStorage"
 
 -- 玩家端的 MOD 設定，掛在遊戲原生的「選項 -> MODS」分頁（不是自己另做一個視窗）。
 -- 走 PZ 內建的 PZAPI.ModOptions（media/lua/client/PZAPI/ModOptions.lua）：
@@ -172,7 +171,6 @@ local function writeOption(id, rowType, value, persist)
     if not ensureLoaded(not loadSucceeded) then
         return false
     end
-    local reader
     local ok, saveError = pcall(function()
         NBOptions._options:getOption(id):setValue(value)
         if not persist then
@@ -190,24 +188,11 @@ local function writeOption(id, rowType, value, persist)
             elseif raw == "false" then stored = false
             elseif raw then stored = tonumber(raw) end
         end
-        if GameFile ~= nil and GameFile.MOD_OPTIONS ~= nil then
-            local lines = GameFile.MOD_OPTIONS:lines()
-            for i = 0, lines:size() - 1 do inspect(lines:get(i)) end
-        -- compat-4222: 穩定後刪舊 reader，保留 GameFile 主檔驗證，不能讀同名私檔。
-        elseif getModStorage == nil then
-            reader = getFileReader("ModOptions.ini", false)
-            if not reader then error(id .. " readback unavailable") end
-            local line = NBStorage.line(reader:readLine())
-            while line ~= nil do
-                inspect(line)
-                line = NBStorage.line(reader:readLine())
-            end
-            reader:close()
-            reader = nil
-        end
+        -- 原版主檔 Lua/ModOptions.ini 不是 MOD 私檔，只能經 GameFile 讀（Lua/GameFile.java:19-77）。
+        local lines = GameFile.MOD_OPTIONS:lines()
+        for i = 0, lines:size() - 1 do inspect(lines:get(i)) end
         if stored ~= value then error(id .. " readback mismatch") end
     end)
-    if reader then pcall(function() reader:close() end) end
     if not ok then
         print("[MinidoracatNoticeBoardFor42] " .. id .. " save failed: " .. tostring(saveError))
     end

@@ -391,14 +391,11 @@ end
 -- 一個大小剛好但內容錯的檔案會被永遠當成有效快取。
 local function verifiedPath(hash, expectedBytes)
     local png, marker = cacheRelativePath(hash), markerRelativePath(hash)
-    local legacy = false
-    if getModStorage ~= nil then
-        local imageHere, markerHere = Storage.present(png, false), Storage.present(marker, false)
-        if imageHere ~= markerHere then return nil end
-        legacy = not imageHere
-        if legacy and (not Storage.present(png, true) or not Storage.present(marker, true)) then
-            return nil
-        end
+    local imageHere, markerHere = Storage.present(png, false), Storage.present(marker, false)
+    if imageHere ~= markerHere then return nil end
+    local legacy = not imageHere
+    if legacy and (not Storage.present(png, true) or not Storage.present(marker, true)) then
+        return nil
     end
     if expectedBytes <= 0 or fileSize(png, nil) ~= expectedBytes or fileSize(marker, hash) ~= 8 then
         return nil
@@ -459,7 +456,7 @@ end
 -- ---------------------------------------------------------------------------
 -- LRU 淘汰
 --
--- 兩版都截成 0 bytes（truncateFile）；RC4 刪檔反而可能讓舊根的同名快取復活，
+-- 截成 0 bytes（truncateFile）而不刪檔：刪掉私根的檔會讓舊根的同名快取復活，
 -- 所以「刪掉」的檔案仍會留下一個 0 bytes 的目錄項。設計接受這件事——回收的是空間，
 -- 不是目錄項；0 bytes 的檔在掃描時當成不存在直接跳過。
 -- ponytail: 目錄項只增不減，天花板是「玩家在敵意伺服器上累積的場次數 x 每場的新 hash 數」。
@@ -488,7 +485,7 @@ local function loadLruIndex()
     local lru = NBImageCache.state.lru
     local reader = nil
     local ok = pcall(function()
-        if getModStorage ~= nil and not Storage.present(LRU_INDEX_FILE, false) then return end
+        if not Storage.present(LRU_INDEX_FILE, false) then return end
         reader = Storage.reader(LRU_INDEX_FILE)
     end)
     if not ok or reader == nil then
@@ -567,7 +564,7 @@ local function scanCacheName(name)
 
     local path = stemPngPath(stem)
     -- 聯集裡舊根的圖可以命中，卻不能由新引擎回收；不計入可淘汰空間。
-    if getModStorage ~= nil and not Storage.present(path, false) then return end
+    if not Storage.present(path, false) then return end
     local bytes = fileSize(path, nil) or 0
     if string.find(stem, "_", 1, true) == nil then
         -- 舊格式 <hash>.png（沒有伺服器前綴）。來源伺服器不可考，安全修正後一律不採用；

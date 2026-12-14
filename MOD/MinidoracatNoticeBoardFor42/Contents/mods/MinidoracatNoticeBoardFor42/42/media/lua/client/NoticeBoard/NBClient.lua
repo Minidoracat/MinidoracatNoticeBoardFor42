@@ -193,7 +193,7 @@ local function loadReadState()
 
         -- 舊 writer 清掉最後一則已讀時會留下空檔；新格式用首尾兩行區別空集合與截斷。
         local line = Storage.line(reader:readLine())
-        if line == nil and getModStorage ~= nil and Storage.present(READ_STATE_FILE, false)
+        if line == nil and Storage.present(READ_STATE_FILE, false)
             and Storage.present(READ_STATE_FILE, true) then
             error("empty private read state masks legacy history; back up and restore before retrying")
         end
