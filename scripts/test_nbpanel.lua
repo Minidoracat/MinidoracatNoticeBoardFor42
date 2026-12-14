@@ -540,7 +540,7 @@ end
 _G.luautils = { stringStarts = function(text, prefix)
     return string.sub(text, 1, string.len(prefix)) == prefix
 end }
--- 兩版都執行所選版本的原版 Lua；只有引擎提供的 Java 檔案物件由記憶體實作。
+-- 執行所選 42.23 原版 Lua；只有引擎提供的 Java 檔案物件由記憶體實作。
 local function gameFile(name)
     local read, write = getFileReader, getFileWriter
     return {
@@ -3986,7 +3986,7 @@ end)()
     _G.NBOptions = nil
     dofile(MEDIA_LUA .. "client/NoticeBoard/NBOptions.lua")
     checkEqual(NBOptions.volumePercent(), 60, "load existing volume from native settings")
-    if not usedNative then GameFile.MOD_OPTIONS = nil end
+    check(usedNative, "42.23 原版 ModOptions 經 GameFile.MOD_OPTIONS 讀主檔")
     check(NBOptions.setVolumePercent(25, false), "live adjustment accepted")
     checkEqual(NBOptions.soundVolume(), 0.25, "live adjustment affects notification gain")
     checkEqual(writes, 0, "uncommitted adjustment never saves")

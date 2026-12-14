@@ -8,7 +8,7 @@
 MOD 本體（Steam Workshop）：
 https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [list]
-[*] [b]需要[/b]：遊戲 Build 42.20.2 以上，並一併訂閱必要前置 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]。
+[*] [b]需要[/b]：遊戲 Build 42.23.0 以上（42.22 無法載入），並一併訂閱必要前置 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]。
 [*] [b]多人遊戲[/b]：需要伺服器啟用本 MOD。
 [/list]
 {{img:00-panel-document-tree-zh.jpg}}

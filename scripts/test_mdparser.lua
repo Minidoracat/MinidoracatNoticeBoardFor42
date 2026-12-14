@@ -2348,9 +2348,72 @@ local function logContains(fragment)
     return false
 end
 
+local scannedNames = {}
+function listFilesInZomboidLuaDirectory(directory)
+    local names = scannedNames[directory] or {}
+    return {
+        size = function() return #names end,
+        get = function(_, index) return names[index + 1] end,
+    }
+end
+
+-- 42.23 起只有 ModStorage。預設樁把私根接到上面的記憶體檔案系統（舊根 Lua/ 是空的），
+-- 每次呼叫才取全域樁，測試中途換掉 getFileReader 等函式也照樣生效。
+-- 必須在 require 之前就位：引擎載入 MOD 前就有 ModStorage，NBClient 載入時就會讀已讀紀錄。
+-- 用 do 區塊與 env：主 chunk 的 local 名額已經貼著 Lua 的 200 上限。
+require "NoticeBoard/NBStorage"
+do
+    local privateBase = "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/"
+    -- fileExists 本身拋錯（權限、磁碟）：分不清「不存在」與「查不到」。
+    env.probeFails = {}
+    local function present(relative)
+        if env.probeFails[relative] then error("io error on " .. relative) end
+        if cacheFileExists(relative) then return true end
+        local image = string.match(relative, "^NoticeBoard/images/(.+)$")
+        if image and imageSizes[image] ~= nil then return true end
+        -- 列舉樁列出的名字就是私根裡的實體檔。
+        local directory, name = string.match(relative, "^(.+)/([^/]+)$")
+        local listed = directory and scannedNames[directory]
+        if listed then
+            for index = 1, #listed do
+                if listed[index] == name then return true end
+            end
+        end
+        local prefix = relative .. "/"
+        if prefix == "NoticeBoard/images/" and next(imageSizes) ~= nil then return true end
+        for key in pairs(diskFiles) do
+            if string.sub(key, 1, #prefix) == prefix then return true end
+        end
+        return false
+    end
+    local storage = {
+        reader = function(_, path) return getFileReader(path) end,
+        exists = function(_, path) return present(path) end,
+        writer = function(_, path) return getFileWriter(path, true, false) end,
+        dataInput = function(_, path) return getFileInput(path) end,
+        dataOutput = function(_, path) return getFileOutput(path) end,
+        list = function(_, path) return listFilesInZomboidLuaDirectory(path) end,
+    }
+    function env.useDefaultStorage()
+        -- 等同已切換到新根的伺服器；要測舊樹或混根的區塊自己換樁、跑 onServerStarted。
+        NBStorage.board = "private"
+        _G.getModStorage = function() return storage end
+        _G.fileExists = function(path)
+            if string.sub(path, 1, #privateBase) ~= privateBase then return false end
+            return present(string.sub(path, #privateBase + 1))
+        end
+    end
+    function getMyDocumentFolder()
+        return "C:/Users/Player/Zomboid"
+    end
+    env.useDefaultStorage()
+end
+
 local NBServer = require "NoticeBoard/NBServer"
 local NBReader = require "NoticeBoard/NBReader"
 local NBClient = require "NoticeBoard/NBClient"
+check(NBClient.state.readStateLoaded and not logContains("read state load failed"),
+    "預設私根樁下，NBClient 載入時的首次已讀讀取成功")
 
 -- 這行必須在上面三個 require 之後（見本區塊開頭的順序說明）。
 function getTimestampMs()
@@ -2427,65 +2490,8 @@ end
 -- 而第一個 H1 同時是頁籤名稱，圖片標記若原樣留著，頁籤上會出現一整條路徑，
 -- 頁籤寬度又是 MeasureStringX(title)+28 算的（NBPanel.lua:1216）。
 -- 走公開的 scanLanguage 而不是直接測 local，順便釘住整條 producer 路徑。
+-- 列舉樁 scannedNames 與預設儲存樁在 require 之前（見上方）。
 -- ---------------------------------------------------------------------------
-local scannedNames = {}
-function listFilesInZomboidLuaDirectory(directory)
-    local names = scannedNames[directory] or {}
-    return {
-        size = function() return #names end,
-        get = function(_, index) return names[index + 1] end,
-    }
-end
-
--- 42.23 起只有 ModStorage。預設樁把私根接到上面的記憶體檔案系統（舊根 Lua/ 是空的），
--- 每次呼叫才取全域樁，測試中途換掉 getFileReader 等函式也照樣生效。
--- 用 do 區塊與 env：主 chunk 的 local 名額已經貼著 Lua 的 200 上限。
-do
-    local privateBase = "C:/Users/Player/Zomboid/mod_storage/minidoracatnoticeboardfor42/"
-    -- fileExists 本身拋錯（權限、磁碟）：分不清「不存在」與「查不到」。
-    env.probeFails = {}
-    local function present(relative)
-        if env.probeFails[relative] then error("io error on " .. relative) end
-        if cacheFileExists(relative) then return true end
-        local image = string.match(relative, "^NoticeBoard/images/(.+)$")
-        if image and imageSizes[image] ~= nil then return true end
-        -- 列舉樁列出的名字就是私根裡的實體檔。
-        local directory, name = string.match(relative, "^(.+)/([^/]+)$")
-        local listed = directory and scannedNames[directory]
-        if listed then
-            for index = 1, #listed do
-                if listed[index] == name then return true end
-            end
-        end
-        local prefix = relative .. "/"
-        if prefix == "NoticeBoard/images/" and next(imageSizes) ~= nil then return true end
-        for key in pairs(diskFiles) do
-            if string.sub(key, 1, #prefix) == prefix then return true end
-        end
-        return false
-    end
-    local storage = {
-        reader = function(_, path) return getFileReader(path) end,
-        exists = function(_, path) return present(path) end,
-        writer = function(_, path) return getFileWriter(path, true, false) end,
-        dataInput = function(_, path) return getFileInput(path) end,
-        dataOutput = function(_, path) return getFileOutput(path) end,
-        list = function(_, path) return listFilesInZomboidLuaDirectory(path) end,
-    }
-    function env.useDefaultStorage()
-        -- 等同已切換到新根的伺服器；要測舊樹或混根的區塊自己換樁、跑 onServerStarted。
-        NBStorage.board = "private"
-        _G.getModStorage = function() return storage end
-        _G.fileExists = function(path)
-            if string.sub(path, 1, #privateBase) ~= privateBase then return false end
-            return present(string.sub(path, #privateBase + 1))
-        end
-    end
-    function getMyDocumentFolder()
-        return "C:/Users/Player/Zomboid"
-    end
-    env.useDefaultStorage()
-end
 
 -- 在線玩家清單（Java ArrayList 形狀：size() ＋ 0-based get()，同上面的目錄列舉樁）。
 -- rebuildOnlinePlayers 每個維護輪都會呼叫它，而所有 per-player 桶（registrations、
@@ -7067,6 +7073,16 @@ end)()
     NBServer.onServerStarted()
     check(serverState.started and serverState.sid == old[sid] and not private[sid]
         and serverState.languageCaches.EN.byId[id].title == "OLD", "舊公告與 SID 唯讀")
+    local function privateCount()
+        local count = 0
+        for _ in pairs(private) do count = count + 1 end
+        return count
+    end
+    local beforeExamples = privateCount()
+    sentCommands = {}
+    NBServer.onClientCommand(MODULE, "examples", makePlayer("legacyadmin", "admin"), { lang = "EN" })
+    check(#sentCommands == 1 and sentCommands[1].payload.kind == "failed" and privateCount() == beforeExamples
+        and serverState.started, "舊樹唯讀期拒絕重建範例，不寫私根也不停發")
     sentCommands = {}
     NBServer.onClientCommand(MODULE, "register", makePlayer("alice"), { lang = "EN" })
     check(serverState.jobs.alice ~= nil, "衝突前已有投遞中的文字")
@@ -7207,6 +7223,18 @@ end)()
     check(not NBClient.isUnread(id), "SP 重開讀回已讀，不需重新點選")
     reopen("# Two")
     check(NBClient.isUnread(id), "SP 內容變更應重新未讀")
+    -- 兩根都空的全新 42.23 服：切換標記寫不進去就不能開始投遞；寫得進去才建範例。
+    for key in pairs(private) do private[key] = nil end
+    for key in pairs(old) do old[key] = nil end
+    env.isServer = true
+    fsWorking = false
+    NBServer.onServerStarted()
+    check(not serverState.started and NBStorage.board == "blocked" and next(private) == nil,
+        "新裝寫不進 storage.ini 時封鎖且不建範例")
+    fsWorking = true
+    NBServer.onServerStarted()
+    check(serverState.started and private[mode] == "private\n" and private["NoticeBoard/EN/10_welcome.txt"] ~= nil,
+        "兩根皆空時新裝寫入 private 並建立範例")
     env.useDefaultStorage()
 end)()
 

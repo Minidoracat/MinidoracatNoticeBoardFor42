@@ -8,7 +8,7 @@
 The mod on Steam Workshop:
 https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [list]
-[*] [b]Requires[/b]: Build 42.20.2+ and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url].
+[*] [b]Requires[/b]: Build 42.23.0+ (does not load on 42.22) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url].
 [*] [b]Multiplayer[/b]: the server must enable this mod.
 [/list]
 {{img:01-panel-document-tree.jpg}}
