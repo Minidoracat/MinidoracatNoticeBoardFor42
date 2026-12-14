@@ -1,40 +1,21 @@
-[h1]Minidoracat Notice Board for B42 42.22.2-0.12.0[/h1]
-[i]2026-12-14[/i]
+[h1]Minidoracat Notice Board for B42 42.23.0-0.12.1[/h1]
+[i]2026-12-15[/i]
 
 [b]English summary[/b]
 [list]
-[*] Click the unread count to filter notices without losing your place in the list.
-[*] Updates keep your scroll position and leave the new version unread.
-[*] Voice and volume are now in Settings.
-[*] Navigate the toolbar with a keyboard or controller.
-[*] Shift+Enter now wraps from the first match to the last.
-[*] Admins can review the files before confirming an example rebuild.
-[/list]
-
-[h3]✨ 新增[/h3]
-[list]
-[*] [b]設定視窗[/b]：工具列的「設定」打開一個小視窗，提示音開關、語音的語言、聲音、音量、「顯示伺服器公告欄按鈕」和「重設大小」都在這裡。這兩個開關與遊戲「選項 → MODS」同步。伺服器或玩家關閉提示音時，音量滑桿會停用並顯示原因。
-[*] [b]設定與伺服器管理視窗跟著面板[/b]：面板關閉或收合時一起關；點面板時它們不會被面板蓋住。面板沒釘選時，游標移到這兩個視窗上操作不會讓面板自動收起。
-[*] [b]伺服器管理視窗（只有管理員看得到）[/b]：「重新載入」與「重建範例」集中到工具列的「伺服器管理」。重建範例前會先列出會被覆寫的檔案，按「覆寫並重建範例」才會執行，按取消或 Esc 什麼都不改。
-[*] [b]搜尋狀態列[/b]：搜尋時內文上方顯示搜尋的字和「本篇第 N 筆，共 M 筆」，旁邊有上一筆、下一筆和清除搜尋，收起目錄也看得到；目錄上方寫符合幾則。搜尋中，導覽列另外寫「全部未讀 N 則」。
-[*] [b]內文上方顯示「分類 › 日期」[/b]，看得出這則公告在哪個分類。
-[*] [b]只看未讀[/b]：目錄上方的「未讀 N 則」可以按，目錄只列按下當下還沒看的公告；讀過的留在清單，方便回頭再看。搜尋時以搜尋結果為準，關掉面板再開會重新整理清單，不存檔。
-[*] [b]工具列也能用鍵盤和手把操作[/b]：Tab 走完目錄、導覽列後會到工具列的目錄、語言、設定、伺服器管理，再到「只看未讀」；左右鍵換按鈕，Enter 或手把 A 按下。語言選單可用上下鍵和 Enter 選，Esc 只關選單。
+[*] Requires Project Zomboid 42.23.0 or later; 42.22 can no longer load this version.
+[*] Notices, images, read history and preferences use the new 42.23 storage folder and still read old data.
+[*] Admins: back up and verify the whole board, then confirm the switch as described in the admin guide.
+[*] Singleplayer keeps read history after a restart.
 [/list]
 
 [h3]🔄 變更[/h3]
 [list]
-[*] [b]工具列精簡[/b]：左邊是「目錄」，右邊是「語言」「設定」，管理員多一顆「伺服器管理」。語音、音量、重設大小、重新載入、重建範例都搬進對應的視窗；全部展開／全部收合改成目錄上方的兩顆小圖示。
-[*] [b]面板預設尺寸變小[/b]：1920×1080 下約 1000×760，目錄寬 320，可以拉得更窄；太窄時會自動收起目錄。
-[*] [b]未讀公告的標題是白字、已讀是灰字[/b]，紅點照舊。
-[*] [b]通知合併[/b]：同一次更新有好幾則公告時，只跳一張通知、響一聲，寫「有 N 則新公告或更新」和其中一則的標題；面板沒開時會告訴你按哪個鍵打開公告欄。面板開著時，通知會避開面板的工具列、搜尋列和更新列。
-[*] [b]工具列入口顯示未讀數字[/b]：家族工具列上的公告欄按鈕直接顯示還有幾則沒看。
-[*] [b]公告無法顯示時，內文頂端出現紅框說明，寫出是哪個檔[/b]；同步逾時的訊息加上時鐘圖示。
-[*] [b]面板底改成不透明[/b]，背後的遊戲畫面不再透出來；公告裡的連結統一成同一個藍色。
+[*] [b]支援 PZ 42.23.0 正式版[/b]：本版起需要 42.23.0 以上，42.22 無法載入。伺服器與玩家更新遊戲後照常使用。
 [/list]
 
 [h3]🔧 修正[/h3]
 [list]
-[*] [b]正在看的公告更新時，不再自動標成已讀[/b]：閱讀中的公告有更新時，畫面會保留捲動位置，新版仍算未讀。按「從頭閱讀」、切到別篇再回來，或重開面板，才會從頭顯示並標成已讀。面板收合時，展開就能看到更新提示。面板關著時，下次打開會顯示新版開頭。
-[*] [b]搜尋時按 Shift+Enter 往回找，從第一則公告繞不回最後一則[/b]：現在會從第一則往前跳到最後一則公告的最後一個符合處。從 0.10.0 加入搜尋起就有這個問題。
+[*] [b]42.23 檔案相容[/b]：公告、圖片、已讀與偏好改用新的儲存目錄，仍可讀取舊資料。服主請先依管理指南備份、核對整份公告，再確認切換；切換後刪文不會重新出現舊版。音量等遊戲選項仍以遊戲本身的設定檔為準。
+[*] [b]單人遊戲重開後保留已讀[/b]，不會因重新啟動就把看過的公告全數標成未讀。
 [/list]
