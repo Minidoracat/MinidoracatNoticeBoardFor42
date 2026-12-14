@@ -268,12 +268,22 @@ else:
 # 也是 Steam 指南的圖（家族 steam_guide.js 依裸檔名找）。檔名集合釘在這裡，誤刪一張時下一次同步才不會把作品頁那張也刪掉；
 # 增刪圖要一起改這份清單，同一張圖重拍沿用原檔名就不用改。尺寸不釘：重拍照家族 guide-shots 情境，大小跟著 E2E 視窗走。
 _steam_shot_names = {
+    os.path.join("zh", "00-panel-document-tree-zh.jpg"),
+    os.path.join("zh", "00-search-zh.jpg"),
+    os.path.join("zh", "00-settings-zh.jpg"),
+    os.path.join("zh", "00-unread-zh.jpg"),
+    os.path.join("zh", "01-language-menu-zh.jpg"),
     os.path.join("zh", "01-markdown-headings.jpg"),
     os.path.join("zh", "02-markdown-inline-and-images.jpg"),
     os.path.join("zh", "03-richtext-and-emoji-limitations.jpg"),
+    os.path.join("zh", "03-server-admin-zh.jpg"),
     os.path.join("zh", "04-sandbox-options-zh.jpg"),
     os.path.join("en", "01-panel-document-tree.jpg"),
+    os.path.join("en", "01-search-en.jpg"),
+    os.path.join("en", "01-settings-en.jpg"),
+    os.path.join("en", "01-unread-en.jpg"),
     os.path.join("en", "02-language-menu.jpg"),
+    os.path.join("en", "02-server-admin-en.jpg"),
     os.path.join("en", "03-server-language-folders.jpg"),
     os.path.join("en", "04-sandbox-options.jpg"),
     os.path.join("en", "05-markdown-headings-en.jpg"),

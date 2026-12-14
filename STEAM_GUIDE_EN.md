@@ -15,8 +15,8 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [olist]
 [*] [b]Start once[/b]: enable the mod and start the server (or a singleplayer game) once. If there are no notices yet, EN and CH starter examples are created.
 [*] [b]Write notices[/b]: open the notice folder (see "Where notices live") and edit the examples or add your own .md / .txt notices.
-[*] [b]Save[/b]: online players get it with a new-notice alert within one polling interval (default 60s), or at once when an admin presses Reload on the panel.
-[*] [b]Players open the board[/b]: click the speaker icon in the family toolbar, or press Insert. A red dot means unread notices, and hovering it shows "You have unread notices."
+[*] [b]Save[/b]: online players get a new-notice alert within one polling interval (default 60s), or immediately when an admin selects Server admin → Reload.
+[*] [b]Players open the board[/b]: click the speaker icon in the family toolbar or press Insert. The number on the icon shows how many notices are unread.
 [/olist]
 [list]
 [*] If the UI Library hasn't been updated yet, a draggable floating speaker icon is used instead.
@@ -96,7 +96,7 @@ The game's text panel has no bold or italic fonts, so some styles become colors.
 [*] [b]Synced for you[/b]: the server syncs them to players: no texture-pack mod, nothing extra to subscribe to.
 [*] [b]Format[/b]: PNG only; names use ASCII letters, digits, _ and -, max 64 characters, no "." in the base name.
 [*] [b]Size[/b]: ![caption](images/a.png =600x200), or =600x / =x200 to keep the aspect ratio. A space before "=" is required; a malformed size shows the line as raw text.
-[*] [b]Width[/b]: the panel is about 950px wide; wider images are scaled down, so shrink files first.
+[*] [b]Width[/b]: images wider than the reading area scale down to fit. Resize large images first to save bandwidth.
 [*] [b]Updates[/b]: adding, deleting or overwriting takes effect on the next poll.
 [/list]
 [h3]Limits[/h3]
@@ -108,22 +108,26 @@ The game's text panel has no bold or italic fonts, so some styles become colors.
 [/table]
 Players download it all on first join (16 MB ≈ 3 min in the background).
 === 🧰 Searching notices
+{{img:01-search-en.jpg}}
 The search box at the top of the sidebar searches every notice in the current notice language at once.
 [list]
 [*] [b]Type a keyword[/b]: the list keeps only notices with matches, with every category expanded. Case and extra spaces don't matter.
 [*] [b]Typing doesn't switch notices[/b]: it never switches the open notice or marks anything as read.
-[*] [b]Enter[/b]: opens the first matching notice and scrolls to the match. Every match is highlighted, the current one also gets an outline, and the line under the box shows "N of M in this notice".
-[*] [b]Next / previous[/b]: press Enter again for the next match; after the last match in a notice it moves on to the next notice. Shift+Enter goes back.
+[*] [b]Enter[/b]: opens the first matching notice and scrolls to the match. Every match is highlighted, with an outline around the current one. The bar above the notice shows your position and lets you move between matches or clear the search even with the sidebar closed.
+[*] [b]Next / previous[/b]: press Enter again for the next match; after the last match in a notice it moves on to the next notice. Shift+Enter goes back. From the first match it wraps to the last match in the last matching notice.
 [*] [b]End the search[/b]: press Esc or the clear button in the search box; the list goes back to how you had it expanded.
 [*] [b]What counts[/b]: only text you can see; link addresses, image paths and Markdown symbols are ignored.
 [/list]
 === 🧰 Lots of notices
+{{img:01-unread-en.jpg}}
 [list]
+[*] [b]Unread only[/b]: click the unread count to list notices that were unread at that moment. They stay on the list as you read them. Reopening the board refreshes the list. Click the count again to show all notices. A search takes precedence over this filter.
+[*] [b]Updates while reading[/b]: the board keeps your place and marks the new version unread. Choose "Read from the top", switch away and back, or reopen the board to see the start and mark it read.
 [*] [b]Unread count[/b]: the top of the list shows "Unread: N", and each category shows how many of its notices are unread next to the red dot, even when collapsed.
 [*] [b]Previous / next[/b]: the arrows below the notice move through the list in order; the text between them shows "N of M".
 [*] [b]Next unread[/b]: jumps to the next notice you haven't read and opens its category if needed. There is no "mark all as read"; players read them one by one.
 [*] [b]Collapsed categories are remembered[/b]: a category a player collapses stays collapsed next time they play.
-[*] [b]Keyboard[/b]: Tab moves into the list; arrow keys move, Enter opens, PgUp / PgDn scroll the notice. Tab again moves to the buttons below, Esc hides the focus frame. The search box and the top toolbar need the mouse.
+[*] [b]Keyboard[/b]: Tab moves through the list, the navigation buttons below the notice, the top toolbar and the unread filter. Use the arrow keys to move, Enter to select, PgUp / PgDn to scroll and Esc to hide the focus frame.
 [*] [b]Controller[/b]: D-pad and A pick a notice, LB / RB previous / next, Y next unread, right stick scrolls, B closes.
 [/list]
 [h3]Organizing many notices (server owners)[/h3]
@@ -134,6 +138,7 @@ The search box at the top of the sidebar searches every notice in the current no
 [/list]
 === 🧰 Board button & shortcut
 [list]
+[*] [b]Unread badge[/b]: the speaker icon on the family toolbar shows the number of unread notices.
 [*] [b]Shown by default[/b]: the speaker icon in the family toolbar, or a draggable floating speaker button when there is no toolbar.
 [*] [b]Hide it[/b]: in the notice board settings under Options → MODS, untick "Show Server Notice Board button" and press Apply; it takes effect at once.
 [*] [b]While hidden[/b]: new notices don't bring the button back, and the board still pops up following the server's popup mode.
@@ -142,15 +147,16 @@ The search box at the top of the sidebar searches every notice in the current no
 [*] [b]Get the button back[/b]: tick the same option again.
 [/list]
 === 🧰 Notification sound & voice
-New or updated notices play one sound per batch, set per player at the top of the panel.
+{{img:01-settings-en.jpg}}
+New or updated notices play one sound per batch. Open Settings on the toolbar to turn the sound on or off, choose a voice and adjust the volume. Each player has their own settings.
 [list]
 [*] [b]Voice menu[/b]: Auto (default; matches a Chinese or Japanese game, else English), Chinese, English, Japanese or "Original sound (no voice)".
 [list]
 [*] Traditional and Simplified Chinese share the Chinese voice.
 [*] This menu only picks the voice language; the language of the notice text is picked separately in the Language menu.
 [/list]
-[*] [b]Speaker[/b]: the menu's last item, "Voice: …", picks Stacy (sweet, default), Yui (gentle) or Classic (the voice before this update); all three speak Chinese, English and Japanese.
-[*] [b]Volume[/b]: the slider takes a drag or the mouse wheel (5% per notch) and plays a preview. It is the same setting as Options → MODS, where the sound can also be turned off.
+[*] [b]Voice actor[/b]: choose Stacy (sweet, default), Yui (gentle) or Classic (original voice). All three speak Chinese, English and Japanese.
+[*] [b]Volume[/b]: adjust the slider to hear a preview. Volume and the sound switch are shared with Options → MODS. If the slider is disabled, the window explains why.
 [/list]
 [h3]Server voice pack (optional, for server owners)[/h3]
 [list]
@@ -160,10 +166,11 @@ New or updated notices play one sound per batch, set per player at the top of th
 [*] [b]Before uploading[/b]: give the pack its own id.
 [/list]
 === ⚙️ Admin tools
-On the notice panel, admins only (the server re-checks permissions).
+{{img:02-server-admin-en.jpg}}
+Open Server admin on the toolbar. Only admins see this button, and the server checks permissions again.
 [list]
 [*] [b]Reload[/b]: re-reads and pushes all notices and images now, the fastest way for urgent notices. The polling interval can also go down to 10s.
-[*] [b]Rebuild examples[/b]: pick Traditional Chinese or English to write a full reference set (every supported syntax, categories, .only), pushed at once.
+[*] [b]Rebuild examples[/b]: pick Traditional Chinese or English and click Rebuild examples to review the file list. Only Overwrite and rebuild writes the files and sends the notices immediately. Cancel or Esc leaves the files untouched.
 [*] [b]What it writes[/b]: 5 fixed files (root README.txt and categories.txt, plus 3 notices in that language); other notices, the other language and images/ are untouched.
 [*] [b]Warning[/b]: the root categories.txt is replaced (only 10_news and 20_rules remain) and edits to those 5 files are reverted; back up first.
 [/list]

@@ -3,13 +3,12 @@
 
 [hr][/hr]
 
-An in-game server notice board: server owners write notices as Markdown files, and saved changes are pushed to online players, who open the board with one click on an on-screen icon.
+Write notices in Markdown. Players can read updates without leaving the game.
 
 [h2]📦 Requirements[/h2]
 [list]
 [*] Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] (listed under Required Items; the mod won't load without it)
 [*] Works in singleplayer and multiplayer; in multiplayer the server must enable this mod
-[*] Supported version: Build 42.20.2+
 [*] [b]Add/remove mid-save:[/b] safe either way
 [*] [b]Languages:[/b] 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
 [/list]
@@ -18,24 +17,25 @@ An in-game server notice board: server owners write notices as Markdown files, a
 [olist]
 [*] Server owners: enable the mod and start the server once; the notice folder and starter examples are created automatically
 [*] Edit the examples or add notice files; saved changes are pushed to online players automatically
-[*] Players: click the speaker icon in the family toolbar or press Insert to open or close the board; a red dot means unread notices. Hide the icon under Options → MODS and change the key under Options → Key Bindings
+[*] Click the toolbar speaker or press Insert to open or close the board.
 [/olist]
 
 [h2]✨ Features[/h2]
 [list]
-[*] [b]Markdown notices[/b]: laid out in game; bold and italic are shown as colors
-[*] [b]Edit and it updates[/b]: no server restart; admins can reload with one click
-[*] [b]Voice alerts[/b]: new notices are announced by Stacy or Yui, in Chinese, English or Japanese; server owners can swap in their own recorded line (see the full guide)
-[*] [b]Document tree and custom categories[/b]: one notice per file, unread counts, and a Next unread button to read them one by one
-[*] [b]Notice search[/b]: search every notice at once; matches are highlighted
-[*] [b]Multilingual notices[/b]: offer as many languages as you like; players follow their game language or switch manually
-[*] [b]Images in notices[/b]: PNGs sync to players automatically, with no texture-pack mod needed
-[*] [b]One-click example rebuild (admins)[/b]: writes a full Traditional Chinese or English example set for reference
+[*] [b]Formatting[/b]: Display Markdown and PNG images in the game.
+[*] [b]Live updates[/b]: Save a file to send changes without restarting the server.
+[*] [b]Languages and categories[/b]: Organize notices by language and category.
+[*] [b]Unread only[/b]: Click the unread count to filter the list without losing rows as you read.
+[*] [b]Search[/b]: Move between matches across notices even with the sidebar closed.
+[*] [b]Reading position[/b]: An update keeps your place until you choose to read from the top.
+[*] [b]Notifications[/b]: Choose a voice, adjust the volume or mute alerts in Settings.
+[*] [b]Server admin[/b]: Review the files to overwrite before confirming a rebuild of the examples.
 [/list]
 📖 [b]Folder locations, file naming, categories, images, the Markdown syntax table and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843667]Notice Board Mod Guide: Server Owner Manual & Markdown[/url]
 
 [h2]🔗 More Minidoracat mods[/h2]
 All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
+Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
 
 [h2]💬 Feedback[/h2]
 [list]
