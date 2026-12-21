@@ -1,55 +1,47 @@
-[h1]📢 Minidoracat Notice Board[/h1]
-[h3]By Minidoracat[/h3]
+[b]公告改完保存，玩家画面就会弹出通知，不用重启服务器。[/b]
+服主写文本文件就行，玩家在游戏里看公告、搜索、切换语言。
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/13193521198926024803/4FA72C7399F1EE4CDD04405AC618B0BC2448FBC9/[/img]
+[i]公告栏打开就是这样：左边选公告，右边看内容，图片和颜色都能放。[/i] ▶ [url=https://www.bilibili.com/video/BV1KdYA6ME5D]看宣传片[/url]
 
-服主用 Markdown 写公告，玩家在游戏里就能看到更新。
+必装：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜单人、多人都能用（多人要装在服务器）｜中途加入、移除都可以
 
-[h2]📦 需要安装[/h2]
-[list]
-[*] 必装：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]（Required Items 会一并列出，缺少会无法加载）
-[*] 单人与多人皆可用；多人游戏需要服务器启用本 MOD
-[*] [b]中途加入／移除：[/b]都可以
-[*] [b]界面语言：[/b]繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻译有问题请反馈）
-[/list]
+[h2]✨ 三个重点[/h2]
+[h3]保存就推送[/h3]
+改完保存，在线玩家会自动收到，默认每 60 秒检查一次。急的话，多人服务器的管理员可以让它立刻检查。
 
-[h2]🚀 快速上手[/h2]
+[h3]同一篇公告，各看各的语言[/h3]
+[img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]
+一篇公告可以写好几种语言，玩家会看到自己的语言。没翻译的就显示默认语言那一份，不会漏看。
+
+[h3]公告再多也找得到[/h3]
+搜索框一次找所有公告，找到的字会标出来。点「未读」只看还没看的，再用「下一篇未读」一篇一篇看完。
+
+[h2]🚀 怎么开始[/h2]
 [olist]
-[*] 服主：启用 MOD 后开一次服务器，会自动创建公告文件夹与入门示例
-[*] 修改示例或新增公告文件，保存后就会自动推送给在线玩家
-[*] 点击工具栏的喇叭或按 Insert 开关公告栏。
+[*] [b]开一次服务器：[/b]启用 MOD 后开服（或进单人游戏），会自动建好公告文件夹和入门示例
+[*] [b]写公告：[/b]把自己的 .md 或 .txt 文件放进「EN」文件夹（默认公告语言，写中文也行），所有玩家都会收到。改示例的话，EN 和 CH 都要改
+[*] [b]保存：[/b]不用重启，在线玩家会自己收到
+[*] [b]看公告：[/b]玩家点画面上的喇叭图标，或按 Insert
 [/olist]
 
-[h2]✨ 主要功能[/h2]
-[list]
-[*] [b]公告排版[/b]：游戏内显示 Markdown 和 PNG 图片。
-[*] [b]自动更新[/b]：保存后自动推送，无需重启服务器。
-[*] [b]多语言分类[/b]：按语言和分类整理公告。
-[*] [b]只看未读[/b]：点击未读数筛选，已读公告留到下次打开前。
-[*] [b]跨篇搜索[/b]：收起目录也能跳到上一处或下一处。
-[*] [b]保留进度[/b]：公告更新时保留阅读位置，想重看再按「从头阅读」。
-[*] [b]通知设置[/b]：在「设置」选择语音、调节音量或关闭提示音。
-[*] [b]服务器管理[/b]：管理员确认覆盖清单后才能重建示例。
-[/list]
-📖 [b]公告放哪里、文件名规则、分类、图片、Markdown 语法表与常见问题：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843626]公告板 Notice Board MOD 完整說明：服主手冊與 Markdown 語法[/url]（繁体中文）
+[h2]❓ 常被问的[/h2]
+[b]公告文件夹在哪里？[/b]在主机的 Zomboid 文件夹里，完整路径和文件名规则看下面的完整说明。
+[b]改了公告，玩家没看到？[/b]先等一分钟，并确认文件在「EN」这类语言文件夹里，放在最外层不会被读取。多人服务器的管理员可以点「服务器管理」→「重新加载」立刻检查，每次隔 10 秒。
+[b]能不能一进服务器就弹出公告？[/b]可以。沙盒「Minidoracat 公告栏」→「自动弹出模式」选「每次进入都弹出」。
+[b]公告里放图片，玩家要另外订阅吗？[/b]不用。放 PNG 图片，服务器会自动传给每位玩家。
+[b]喇叭按钮不见了？[/b]到「游戏选项」→「模组」勾回「显示服务器公告栏按钮」，或直接按 Insert。
 
-[h2]🔗 Minidoracat 全系列[/h2]
-其他作品都在[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]，按需自选订阅。
-作者的服务器：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE 服务器 MOD 合集[/url]（台湾主机、纯 PVE）。
+[h2]➕ 还有这些[/h2]
+标题、列表、颜色和图片都能排进公告；公告可以分类；更新时保留你看到的位置；新公告有中英日语音，能换声音、调音量或关掉，服主也能用自己录的；键盘和手柄都能操作。
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843626]完整说明：公告放哪里、文件名规则、Markdown 语法、服务器选项[/url]（繁体中文）
 
-[h2]💬 反馈与交流[/h2]
-[list]
-[*] [b]QQ交流群：[/b]1131095572（MOD问题反馈、更新通知）
-[*] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 选装与语言[/h2]
+界面语言：繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻译有问题请反馈）
 
-[h2]☕ 支持作者[/h2]
-觉得有帮助的话，请在这页点个 👍 赞、到 GitHub 给个 ⭐ 星星，让更多玩家找得到它。
-MOD 永远免费。喜欢的话可以请我喝杯咖啡，赞助会用在服务器与 MOD 开发上。源代码公开在 GitHub。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列合集[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者的服务器 MOD 合集[/url]（台湾主机、纯 PVE）
+💬 QQ交流群：1131095572（MOD问题反馈、更新通知）｜[url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]反馈问题（GitHub）[/url]｜[url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 觉得有帮助，请在这页点个 👍 赞。MOD 永远免费，也可以[url=https://ko-fi.com/minidoracat]请我喝杯咖啡[/url]。
 
 Workshop ID: 3789836823
 Mod ID: MinidoracatNoticeBoardFor42

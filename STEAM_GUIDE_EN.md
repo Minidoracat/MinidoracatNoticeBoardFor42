@@ -11,19 +11,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [*] [b]Requires[/b]: Build 42.23.0+ (does not load on 42.22) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url].
 [*] [b]Multiplayer[/b]: the server must enable this mod.
 [/list]
-{{img:01-panel-document-tree.jpg}}
+{{img:board-en.gif}}
+[i]The board in the game: pick a notice on the left, read it on the right.[/i]
 [olist]
 [*] [b]Start once[/b]: enable the mod and start the server (or a singleplayer game) once. If there are no notices yet, EN and CH starter examples are created.
-[*] [b]Write notices[/b]: open the notice folder (see "Where notices live") and edit the examples or add your own .md / .txt notices.
-[*] [b]Save[/b]: online players get a new-notice alert within one polling interval (default 60s), or immediately when an admin selects Server admin → Reload.
-[*] [b]Players open the board[/b]: click the speaker icon in the family toolbar or press Insert. The number on the icon shows how many notices are unread.
+[*] [b]Write notices[/b]: in the notice folder (see "Where notices live"), add your own .md or .txt file to the EN folder, e.g. 20_news.md, and every player gets it. EN is the default notice language. If you edit the examples instead, change the file in both EN and CH.
+[*] [b]Save[/b]: the server checks for changes every 60 seconds by default, then sends them to online players with an alert. In multiplayer, an admin can select Server admin → Reload to check right away; in singleplayer, wait for the automatic check.
+[*] [b]Players open the board[/b]: click the speaker icon or press Insert. The number on the icon shows how many notices are unread.
 [/olist]
-[list]
-[*] If the UI Library hasn't been updated yet, a draggable floating speaker icon is used instead.
-[*] The button can be hidden; see "Board button & shortcut".
-[/list]
 === 🧰 Where notices live
-{{img:03-server-language-folders.jpg}}
 Use the server's Zomboid data directory (or -cachedir). For co-op or singleplayer, use the host's directory. Editing notices needs no Workshop update.
 [list]
 [*] [b]Notice folder[/b]: mod_storage/minidoracatnoticeboardfor42/NoticeBoard/
@@ -31,36 +27,38 @@ Use the server's Zomboid data directory (or -cachedir). For co-op or singleplaye
 [/list]
 [b]Upgrading[/b]: Stop the server and back up both folders. Merge and verify all notices, categories, images and serverid.txt in the new folder. Keep the host's latest preferences and read history. Archive the old board outside both roots. Finally put just one line, private, in storage.ini in the new folder and restart. Two unconfirmed boards pause publication. Keep storage.ini so deleted notices stay deleted.
 [h3]Language folders[/h3]
+{{img:folders.gif}}
+[i]Inside NoticeBoard: one folder per language, with category folders and notice files in it.[/i]
 [list]
-[*] [b]One subfolder per language[/b]: use the PZ language code (uppercase), e.g. NoticeBoard/EN/, CH/ (Traditional Chinese), CN/ (Simplified), JP/.
-[*] [b]Valid codes[/b]: the sandbox "Default notice language" dropdown lists them all.
+[*] [b]Folder names[/b]: use the PZ language code (uppercase), e.g. EN, CH (Traditional Chinese), CN (Simplified), JP. The sandbox "Default notice language" dropdown lists them all.
 [*] [b]Shown automatically[/b]: languages with notices appear in the players' Language menu.
+[*] [b]Always use a language folder[/b]: notices placed directly in NoticeBoard/ are not read.
 [/list]
 [h3]File names and order[/h3]
 [list]
-[*] [b]Format[/b]: .md or .txt, named "number_name", e.g. 10_welcome.md.
-[*] [b]Characters[/b]: only ASCII letters, digits, _ and -; put other text inside the file.
-[*] [b]Order[/b]: sorted by number prefix; leave gaps (10_, 20_, 30_) for later inserts.
-[*] [b]Sidebar name[/b]: the first "# heading", or the file name if none. If the heading starts with a date, the date moves to the right (see "Lots of notices"). Hover a cut-off name to see it in full.
+[*] [b]Format[/b]: .md or .txt, e.g. 10_welcome.md. We recommend only English letters, digits, _ and - in the name. Max 128 characters including the extension.
+[*] [b]Order[/b]: sorted by the number at the start of the name. The number is optional; files without one come last. Leave gaps (10_, 20_, 30_) for later inserts.
+[*] [b]Sidebar name[/b]: the first "# heading", or the file name if none. Hover a cut-off name to see it in full.
 [*] [b]The file name is the notice ID[/b]: use the same name (with extension) in every language. Renaming makes it a new notice and notifies players again.
 [*] [b]Limits[/b]: 200 KB per file; 200 notices and 512 KB per language. Past that, the highest prefixes are dropped.
 [/list]
 === 🧰 Languages and categories
-{{img:02-language-menu.jpg}}
+{{img:language.gif}}
+[i]The same notice: English players see English, Chinese players see Chinese.[/i]
 [h3]Which notices each player sees[/h3]
 [list]
-[*] [b]Shared baseline[/b]: the sandbox "Default notice language" folder (default EN), shown to every language.
-[*] [b]Translations replace it[/b]: a same-named file in the player's language folder replaces it; untranslated notices fall back to the baseline, so one version is enough.
+[*] [b]Shared baseline[/b]: the sandbox "Default notice language" folder (default EN), shown to every language, so one version is enough.
+[*] [b]Translations replace it[/b]: a same-named file in the player's language folder is shown instead; untranslated notices fall back to the baseline.
 [*] [b]One language only[/b]: add .only to the name, e.g. EN/20_notice.only.txt. Marked files are never used as baseline.
-[*] [b]Switching[/b]: players can follow the game language or pick one in the panel's Language menu.
-[*] [b]Fonts[/b]: text uses the font of the player's game language; see "Known limitations".
+[*] [b]Switching[/b]: players can follow the game language or pick one in the panel's Language menu:
 [/list]
+{{img:02-language-menu.jpg}}
 [h3]Categories (optional)[/h3]
 [list]
 [*] [b]Declare[/b]: in NoticeBoard/categories.txt, one label per line: key|language|name, e.g. 10_news|EN|News.
 [*] [b]Create the folders yourself[/b]: the file only declares; create NoticeBoard/<LANG>/<key>/ yourself. Undeclared folders are not read.
-[*] [b]Keys[/b]: ASCII letters, digits, _ and -; the number prefix sets sidebar order. Max 32 categories.
-[*] [b]General[/b]: root notices go under "General".
+[*] [b]Keys[/b]: must start with an English letter or digit; _ and - are allowed after that. Max 48 characters. The number at the start sets the sidebar order. Max 32 categories.
+[*] [b]General[/b]: notices placed directly in a language folder go under "General".
 [*] [b]Unique names[/b]: file names must be unique across a language's categories.
 [/list]
 === 🧰 Supported Markdown
@@ -88,16 +86,15 @@ The game's text panel has no bold or italic fonts, so some styles become colors.
 [tr][td]`inline code`[/td][td][b]Pink[/b] text, backticks kept[/td][/tr]
 [tr][td]~~strike~~[/td][td]Markers removed, text shown normally[/td][/tr]
 [tr][td][text](https://url) or <https://url>[/td][td]Blue link; clicking copies it, and official PZ and Steam Community links also try to open. Bare URLs aren't linked[/td][/tr]
-[tr][td]![caption](images/name.png)[/td][td]Image, optional " =WxH"; see "Images"[/td][/tr]
+[tr][td]![caption](images/news.png)[/td][td]Image, optional " =WxH"; see "Images"[/td][/tr]
 [/table]
 === 🧰 Images
 [list]
-[*] [b]Where[/b]: put PNGs in NoticeBoard/images/ (shared by all languages) and write ![caption](images/name.png).
-[*] [b]Synced for you[/b]: the server syncs them to players: no texture-pack mod, nothing extra to subscribe to.
-[*] [b]Format[/b]: PNG only; names use ASCII letters, digits, _ and -, max 64 characters, no "." in the base name.
+[*] [b]Where[/b]: put PNGs in NoticeBoard/images/ (shared by all languages) and write ![caption](images/news.png).
+[*] [b]Synced for you[/b]: the server sends them to players: no texture-pack mod, nothing extra to subscribe to. Added and deleted images are handled at the next check; replacing an image under the same name may take a few more checks.
+[*] [b]Format[/b]: PNG only. Names must start with an English letter or digit and use only English letters, digits, _ and -. Max 64 characters including .png.
 [*] [b]Size[/b]: ![caption](images/a.png =600x200), or =600x / =x200 to keep the aspect ratio. A space before "=" is required; a malformed size shows the line as raw text.
 [*] [b]Width[/b]: images wider than the reading area scale down to fit. Resize large images first to save bandwidth.
-[*] [b]Updates[/b]: adding, deleting or overwriting takes effect on the next poll.
 [/list]
 [h3]Limits[/h3]
 [table]
@@ -108,24 +105,23 @@ The game's text panel has no bold or italic fonts, so some styles become colors.
 [/table]
 Players download it all on first join (16 MB ≈ 3 min in the background).
 === 🧰 Searching notices
-{{img:01-search-en.jpg}}
-The search box at the top of the sidebar searches every notice in the current notice language at once.
+{{img:search-en.gif}}
+[i]Type a keyword at the top of the sidebar and only notices with a match stay listed. Press Enter to jump to the match.[/i]
 [list]
-[*] [b]Type a keyword[/b]: the list keeps only notices with matches, with every category expanded. Case and extra spaces don't matter.
-[*] [b]Typing doesn't switch notices[/b]: it never switches the open notice or marks anything as read.
-[*] [b]Enter[/b]: opens the first matching notice and scrolls to the match. Every match is highlighted, with an outline around the current one. The bar above the notice shows your position and lets you move between matches or clear the search even with the sidebar closed.
-[*] [b]Next / previous[/b]: press Enter again for the next match; after the last match in a notice it moves on to the next notice. Shift+Enter goes back. From the first match it wraps to the last match in the last matching notice.
+[*] [b]Enter / Shift+Enter[/b]: next / previous match. After the last match in a notice it moves on to the next notice; going back from the first match wraps to the last match in the last matching notice.
+[*] [b]Works with the sidebar closed[/b]: the bar above the notice moves between matches or clears the search.
 [*] [b]End the search[/b]: press Esc or the clear button in the search box; the list goes back to how you had it expanded.
-[*] [b]What counts[/b]: only text you can see; link addresses, image paths and Markdown symbols are ignored.
+[*] [b]What counts[/b]: every notice in the current notice language, but only text you can see; link addresses, image paths and Markdown symbols are ignored. Case and extra spaces don't matter.
+[*] [b]Typing doesn't mark as read[/b]: it never switches the open notice or marks anything as read.
 [/list]
 === 🧰 Lots of notices
-{{img:01-unread-en.jpg}}
+{{img:unread-en.gif}}
+[i]Click "Unread: N" to list only unread notices. Click it again to show them all.[/i]
 [list]
-[*] [b]Unread only[/b]: click the unread count to list notices that were unread at that moment. They stay on the list as you read them. Reopening the board refreshes the list. Click the count again to show all notices. A search takes precedence over this filter.
-[*] [b]Updates while reading[/b]: the board keeps your place and marks the new version unread. Choose "Read from the top", switch away and back, or reopen the board to see the start and mark it read.
-[*] [b]Unread count[/b]: the top of the list shows "Unread: N", and each category shows how many of its notices are unread next to the red dot, even when collapsed.
-[*] [b]Previous / next[/b]: the arrows below the notice move through the list in order; the text between them shows "N of M".
+[*] [b]Read notices stay for now[/b]: notices you read stay on the unread list until you reopen the board. A search takes precedence over this filter.
 [*] [b]Next unread[/b]: jumps to the next notice you haven't read and opens its category if needed. There is no "mark all as read"; players read them one by one.
+[*] [b]Previous / next[/b]: the arrows below the notice move through the list in order.
+[*] [b]Updates while reading[/b]: the board keeps your place and marks the new version unread. Choose "Read from the top", switch away and back, or reopen the board to see the start and mark it read.
 [*] [b]Collapsed categories are remembered[/b]: a category a player collapses stays collapsed next time they play.
 [*] [b]Keyboard[/b]: Tab moves through the list, the navigation buttons below the notice, the top toolbar and the unread filter. Use the arrow keys to move, Enter to select, PgUp / PgDn to scroll and Esc to hide the focus frame.
 [*] [b]Controller[/b]: D-pad and A pick a notice, LB / RB previous / next, Y next unread, right stick scrolls, B closes.
@@ -138,25 +134,20 @@ The search box at the top of the sidebar searches every notice in the current no
 [/list]
 === 🧰 Board button & shortcut
 [list]
-[*] [b]Unread badge[/b]: the speaker icon on the family toolbar shows the number of unread notices.
-[*] [b]Shown by default[/b]: the speaker icon in the family toolbar, or a draggable floating speaker button when there is no toolbar.
-[*] [b]Hide it[/b]: in the notice board settings under Options → MODS, untick "Show Server Notice Board button" and press Apply; it takes effect at once.
+[*] [b]Where it is[/b]: the speaker icon in the family toolbar, or a draggable floating speaker button when there is no toolbar (for example, the UI Library hasn't been updated yet).
+[*] [b]Hide it[/b]: in the notice board settings under Options → MODS, untick "Show Server Notice Board button" and press Apply; it takes effect at once. Tick it again to get the button back.
 [*] [b]While hidden[/b]: new notices don't bring the button back, and the board still pops up following the server's popup mode.
-[*] [b]Shortcut[/b]: press Insert to open the board (it also works while the button is shown).
+[*] [b]Shortcut[/b]: press Insert to open or close the board (it also works while the button is shown).
 [*] [b]Change the key[/b]: Options → Key Bindings, "Minidoracat Notice Board", "Toggle notice board".
-[*] [b]Get the button back[/b]: tick the same option again.
 [/list]
 === 🧰 Notification sound & voice
 {{img:01-settings-en.jpg}}
 New or updated notices play one sound per batch. Open Settings on the toolbar to turn the sound on or off, choose a voice and adjust the volume. Each player has their own settings.
 [list]
-[*] [b]Voice menu[/b]: Auto (default; matches a Chinese or Japanese game, else English), Chinese, English, Japanese or "Original sound (no voice)".
-[list]
-[*] Traditional and Simplified Chinese share the Chinese voice.
-[*] This menu only picks the voice language; the language of the notice text is picked separately in the Language menu.
-[/list]
-[*] [b]Voice actor[/b]: choose Stacy (sweet, default), Yui (gentle) or Classic (original voice). All three speak Chinese, English and Japanese.
+[*] [b]Voice menu[/b]: Auto (default; matches a Chinese or Japanese game, else English), Chinese, English, Japanese or "Original sound (no voice)". Traditional and Simplified Chinese share the Chinese voice. This only picks the voice language; the language of the notice text is picked in the Language menu.
+[*] [b]Voice actor[/b]: Stacy (sweet, default), Yui (gentle) or Classic (original voice). All three speak Chinese, English and Japanese.
 [*] [b]Volume[/b]: adjust the slider to hear a preview. Volume and the sound switch are shared with Options → MODS. If the slider is disabled, the window explains why.
+[*] [b]Off for the whole server[/b]: turn off the sandbox option "Play a sound for new notices".
 [/list]
 [h3]Server voice pack (optional, for server owners)[/h3]
 [list]
@@ -167,9 +158,9 @@ New or updated notices play one sound per batch. Open Settings on the toolbar to
 [/list]
 === ⚙️ Admin tools
 {{img:02-server-admin-en.jpg}}
-Open Server admin on the toolbar. Only admins see this button, and the server checks permissions again.
+Open Server admin on the toolbar. Only players with the admin access level on a multiplayer server see this button, and the server checks permissions again.
 [list]
-[*] [b]Reload[/b]: re-reads and pushes all notices and images now, the fastest way for urgent notices. The polling interval can also go down to 10s.
+[*] [b]Reload[/b]: re-reads and pushes all notices and images now, the fastest way for urgent notices. Wait 10 seconds between presses; a press that comes too soon is ignored. The polling interval can also go down to 10s.
 [*] [b]Rebuild examples[/b]: pick Traditional Chinese or English and click Rebuild examples to review the file list. Only Overwrite and rebuild writes the files and sends the notices immediately. Cancel or Esc leaves the files untouched.
 [*] [b]What it writes[/b]: 5 fixed files (root README.txt and categories.txt, plus 3 notices in that language); other notices, the other language and images/ are untouched.
 [*] [b]Warning[/b]: the root categories.txt is replaced (only 10_news and 20_rules remain) and edits to those 5 files are reverted; back up first.
@@ -179,9 +170,9 @@ Open Server admin on the toolbar. Only admins see this button, and the server ch
 The sandbox options are on the "Minidoracat Notice Board" page.
 [table]
 [tr][th]Option[/th][th]Default[/th][th]Notes[/th][/tr]
-[tr][td]Automatic popup mode[/td][td]Unread notices only[/td][td]Also: Always, Never. Players can always open the board with the toolbar speaker icon or Insert[/td][/tr]
+[tr][td]Automatic popup mode[/td][td]Unread notices only[/td][td]Also: Always, Never. Players can still open the board themselves[/td][/tr]
 [tr][td]Notice polling interval[/td][td]60s[/td][td]10–3600[/td][/tr]
-[tr][td]Default notice language[/td][td]EN[/td][td]The baseline language[/td][/tr]
+[tr][td]Default notice language[/td][td]EN[/td][td]The baseline language. After changing it, restart the server (or reopen your singleplayer save); Reload does not apply it[/td][/tr]
 [tr][td]Play a sound for new notices[/td][td]On[/td][td]Server-wide switch for the notice sound and voice[/td][/tr]
 [tr][td]Max image size (KB)[/td][td]512[/td][td]Up to 4096[/td][/tr]
 [tr][td]Max number of images[/td][td]20[/td][td]Up to 200[/td][/tr]
@@ -191,32 +182,30 @@ The sandbox options are on the "Minidoracat Notice Board" page.
 {{img:07-richtext-and-emoji-limitations-en.jpg}}
 [list]
 [*] [b]No font fallback[/b]: text uses the font of the player's game language. The English font lacks Chinese and Japanese, the Chinese font lacks kana; missing characters show as ? or blanks.
-[*] [b]No bold or italic fonts[/b]: they become colors; see "Supported Markdown".
 [*] [b]Tables are not supported[/b]: use lists or code blocks.
 [*] [b]No emoji[/b]: game fonts have none (shown as ? or nothing). Don't rely on emoji; use a PNG for pictures.
-[*] [b]Overwriting an image[/b]: an overwrite with the exact same byte size isn't detected; press Reload or use a new name.
+[*] [b]Overwriting an image[/b]: a new file with the exact same size isn't detected. Rename it and update the path in the notice, or have a multiplayer admin press Reload.
 [/list]
 === ❓ FAQ
 [h3]Can the board pop up automatically when players join?[/h3]
 [list]
-[*] Yes. Set the sandbox option "Minidoracat Notice Board → Automatic popup mode" to "Always".
-[*] By default it only pops up when there are unread notices.
-[/list]
-[h3]I edited a notice but players don't see it?[/h3]
-[list]
-[*] Wait one polling interval or press Reload.
-[*] Check notice root= in the log, the uppercase language folder, category declarations and ASCII file name.
-[*] Server log lines tagged [MinidoracatNoticeBoardFor42] say why a file was skipped.
+[*] Yes. Set the sandbox option "Minidoracat Notice Board → Automatic popup mode" to "Always". By default it only pops up when there are unread notices.
 [/list]
 [h3]The notice board button is gone?[/h3]
 [list]
-[*] It was probably hidden: tick "Show Server Notice Board button" under Options → MODS to bring it back.
-[*] Or just press Insert to open the board.
+[*] It was probably hidden: tick "Show Server Notice Board button" under Options → MODS to bring it back, or just press Insert.
 [/list]
 [h3]Why do bold and italic turn into colors?[/h3]
 [list]
-[*] The game's text panel has no bold or italic fonts.
-[*] Real bold would mean replacing fonts other game screens use, or shipping a font set per language (tens of MB for Chinese alone); we judged it not worth it, so colors are used instead (see "Supported Markdown").
+[*] The game's text panel has no bold or italic fonts, so colors are used instead (see "Supported Markdown").
+[/list]
+[h3]I edited a notice but players don't see it?[/h3]
+[list]
+[*] The server checks every 60 seconds by default, so give it a moment. A multiplayer admin can press Reload to check right away.
+[*] Notices belong in an uppercase language folder (e.g. EN) or in a declared category folder inside it. notice root= in the server log shows which folder is being read.
+[*] Edited only EN/10_welcome.txt? Players using Traditional Chinese still see CH/10_welcome.txt, so change both files.
+[*] Changed the sandbox "Default notice language"? Restart the server, or reopen your singleplayer save.
+[*] Server log lines tagged [MinidoracatNoticeBoardFor42] say why a file was skipped.
 [/list]
 [h3]Images show only a [caption] placeholder?[/h3]
 [list]

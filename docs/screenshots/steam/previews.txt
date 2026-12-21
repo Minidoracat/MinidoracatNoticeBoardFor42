@@ -1,0 +1,9 @@
+# Workshop 圖片列，由上到下就是頁面順序；路徑相對 docs/screenshots/steam/。規格見 pz-family-docs/workshop-page.md「圖片列」
+youtube:MRN68KpA2vU
+gif/board-en.gif
+gif/language.gif
+gif/search-en.gif
+gif/unread-en.gif
+en/06-markdown-inline-and-images-en.jpg
+en/02-server-admin-en.jpg
+en/01-settings-en.jpg

@@ -1,54 +1,47 @@
-[h1]📢 Minidoracat Notice Board[/h1]
-[h3]By Minidoracat[/h3]
+[b]Save a notice and your players get an alert in the game. No server restart.[/b]
+You write a plain text file; players read it, search it and switch languages in the game.
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/12103422297024849349/848EB2AEB3684B7CC6E5A3D350C03579BDC135ED/[/img]
+[i]The board in the game: pick a notice on the left, read it on the right, pictures and colors included.[/i] ▶ [url=https://youtu.be/MRN68KpA2vU]Watch the trailer[/url]
 
-Write notices in Markdown. Players can read updates without leaving the game.
+Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | Singleplayer and multiplayer (in multiplayer the server must have it) | Safe to add or remove mid-save
 
-[h2]📦 Requirements[/h2]
-[list]
-[*] Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] (listed under Required Items; the mod won't load without it)
-[*] Works in singleplayer and multiplayer; in multiplayer the server must enable this mod
-[*] [b]Add/remove mid-save:[/b] safe either way
-[*] [b]Languages:[/b] 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
-[/list]
+[h2]✨ What it does[/h2]
+[h3]Save the file, and it's sent[/h3]
+Save your notice file and online players get it automatically; by default the server checks for changes every 60 seconds. For something urgent, an admin on a multiplayer server can press "Reload" to check right away.
 
-[h2]🚀 Quick start[/h2]
+[h3]One notice, everyone's own language[/h3]
+[img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]
+Write a notice in as many languages as you like, and each player sees their own. If there's no translation, they see your default language, so nobody misses it.
+
+[h3]Easy to find, even with dozens of notices[/h3]
+One search box covers every notice and highlights the matches. Click "Unread" to list only what you haven't read, then step through it with "Next unread".
+
+[h2]🚀 Getting started[/h2]
 [olist]
-[*] Server owners: enable the mod and start the server once; the notice folder and starter examples are created automatically
-[*] Edit the examples or add notice files; saved changes are pushed to online players automatically
-[*] Click the toolbar speaker or press Insert to open or close the board.
+[*] [b]Start the server once:[/b] with the mod enabled, the server (or a singleplayer game) creates the notice folder and starter examples
+[*] [b]Write a notice:[/b] put your own .md or .txt file in the "EN" folder (the default notice language) and every player gets it. If you edit the examples instead, change both the EN and CH copies
+[*] [b]Save:[/b] online players get it on their own, no restart
+[*] [b]Read it:[/b] players click the speaker icon on screen or press Insert
 [/olist]
 
-[h2]✨ Features[/h2]
-[list]
-[*] [b]Formatting[/b]: Display Markdown and PNG images in the game.
-[*] [b]Live updates[/b]: Save a file to send changes without restarting the server.
-[*] [b]Languages and categories[/b]: Organize notices by language and category.
-[*] [b]Unread only[/b]: Click the unread count to filter the list without losing rows as you read.
-[*] [b]Search[/b]: Move between matches across notices even with the sidebar closed.
-[*] [b]Reading position[/b]: An update keeps your place until you choose to read from the top.
-[*] [b]Notifications[/b]: Choose a voice, adjust the volume or mute alerts in Settings.
-[*] [b]Server admin[/b]: Review the files to overwrite before confirming a rebuild of the examples.
-[/list]
-📖 [b]Folder locations, file naming, categories, images, the Markdown syntax table and FAQ:[/b] [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843667]Notice Board Mod Guide: Server Owner Manual & Markdown[/url]
+[h2]❓ Common questions[/h2]
+[b]Where is the notice folder?[/b] In the host's Zomboid folder. The full path and file name rules are in the guide below.
+[b]I edited a notice but players don't see it?[/b] Give it about a minute, and check that the file is inside a language folder such as "EN"; files placed directly in the main notice folder aren't read. On a multiplayer server, an admin can press "Server admin" → "Reload" to check right away (wait 10 seconds between presses).
+[b]Can the board open by itself when players join?[/b] Yes. In Sandbox Options, open "Minidoracat Notice Board" and set "Automatic popup mode" to "Always".
+[b]Do players need to subscribe to anything for the pictures?[/b] No. Use PNG images and the server sends them to every player.
+[b]The speaker button is gone?[/b] Tick "Show Server Notice Board button" under Options → MODS, or just press Insert.
 
-[h2]🔗 More Minidoracat mods[/h2]
-All my mods are in the [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat Mods for B42 collection[/url] — pick what you need.
-Author's server: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE Server mod collection[/url] (hosted in Taiwan, pure PVE).
+[h2]➕ Also included[/h2]
+Headings, lists, colors and pictures in your notices; categories; an update keeps your place while you're reading; spoken alerts in Chinese, English and Japanese that you can change, turn down or mute; servers can use their own recorded voice line; keyboard and controller support.
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843667]Full guide: where notices live, file names, Markdown syntax, server options[/url]
 
-[h2]💬 Feedback[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 Optional mods and languages[/h2]
+Languages: 繁體中文, 简体中文, English, 日本語, 한국어, Русский, Español, Português, Türkçe, Français, Polski, Deutsch (please report any translation issues)
 
-[h2]☕ Support the author[/h2]
-If this helped, a 👍 on this page and a ⭐ on GitHub help other players find it.
-The mod is free and always will be. If you enjoy it, consider buying me a coffee - tips go straight into servers and mod development. Source code is public on GitHub.
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]All Minidoracat mods[/url] | [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Mod collection of the author's server[/url] (hosted in Taiwan, pure PVE)
+💬 [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]Report a problem (GitHub)[/url] | [url=https://discord.gg/Gur2V67]Discord[/url]
+☕ If it helps, please leave a 👍 on this page. The mod is always free; you can also [url=https://ko-fi.com/minidoracat]buy me a coffee[/url].
 
 Workshop ID: 3789836823
 Mod ID: MinidoracatNoticeBoardFor42

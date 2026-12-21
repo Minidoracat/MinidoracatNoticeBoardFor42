@@ -1,54 +1,47 @@
-[h1]📢 Minidoracat Notice Board[/h1]
-[h3]By Minidoracat[/h3]
+[b]公告改完存檔，玩家畫面就會跳出通知，不用重啟伺服器。[/b]
+服主寫文字檔就好，玩家在遊戲裡看公告、搜尋、切換語言。
 
-[hr][/hr]
+[img]https://images.steamusercontent.com/ugc/13193521198926024803/4FA72C7399F1EE4CDD04405AC618B0BC2448FBC9/[/img]
+[i]公告欄打開就是這樣：左邊選公告，右邊看內容，圖片和顏色都能放。[/i] ▶ [url=https://youtu.be/ORZlJr6OK_U]看宣傳片[/url]
 
-服主用 Markdown 寫公告，玩家在遊戲裡就能看到更新。
+必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜單人、多人都能用（多人要裝在伺服器）｜中途加入、移除都可以
 
-[h2]📦 需要安裝[/h2]
-[list]
-[*] 必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]（Required Items 會一併列出，缺少會無法載入）
-[*] 單人與多人皆可用；多人遊戲需要伺服器啟用本 MOD
-[*] [b]中途加入／移除：[/b]都可以
-[*] [b]介面語言：[/b]繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻譯有問題請回報）
-[/list]
+[h2]✨ 三個重點[/h2]
+[h3]存檔就推送[/h3]
+改完存檔，線上玩家會自動收到，預設每 60 秒檢查一次。急的話，多人伺服器的管理員可以叫它立刻檢查。
 
-[h2]🚀 快速上手[/h2]
+[h3]同一則公告，各看各的語言[/h3]
+[img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]
+一則公告可以寫好幾種語言，玩家會看到自己的語言。沒翻譯的就顯示預設語言那一份，不會漏看。
+
+[h3]公告再多也找得到[/h3]
+搜尋框一次找所有公告，找到的字會標出來。按「未讀」只看還沒看的，再用「下一則未讀」一則一則看完。
+
+[h2]🚀 怎麼開始[/h2]
 [olist]
-[*] 服主：啟用 MOD 後開一次伺服器，會自動建立公告資料夾與入門範例
-[*] 修改範例或新增公告檔，存檔後就會自動推送給線上玩家
-[*] 點工具列的喇叭或按 Insert 開關公告欄。
+[*] [b]開一次伺服器：[/b]啟用 MOD 後開服（或進單人遊戲），會自動建好公告資料夾和入門範例
+[*] [b]寫公告：[/b]把自己的 .md 或 .txt 檔放進「EN」資料夾（預設公告語言，寫中文也行），所有玩家都會收到。改範例的話，EN 和 CH 都要改
+[*] [b]存檔：[/b]不用重啟，線上玩家會自己收到
+[*] [b]看公告：[/b]玩家點畫面上的喇叭圖示，或按 Insert
 [/olist]
 
-[h2]✨ 主要功能[/h2]
-[list]
-[*] [b]公告排版[/b]：遊戲內顯示 Markdown 和 PNG 圖片。
-[*] [b]自動更新[/b]：存檔後自動推送，不用重啟伺服器。
-[*] [b]多語分類[/b]：依語言和分類整理公告。
-[*] [b]只看未讀[/b]：按未讀數篩選，讀過的留到下次開啟前。
-[*] [b]跨篇搜尋[/b]：收起目錄也能跳到上、下一筆。
-[*] [b]保留進度[/b]：公告更新時保留閱讀位置，想重看再按「從頭閱讀」。
-[*] [b]通知設定[/b]：在「設定」選語音、調音量或關閉提示音。
-[*] [b]伺服器管理[/b]：管理員確認覆寫清單後才能重建範例。
-[/list]
-📖 [b]公告放哪裡、檔名規則、分類、圖片、Markdown 語法表與常見問題：[/b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843626]公告板 Notice Board MOD 完整說明：服主手冊與 Markdown 語法[/url]
+[h2]❓ 常被問的[/h2]
+[b]公告資料夾在哪裡？[/b]在主機的 Zomboid 資料夾裡，完整路徑和檔名規則看下面的完整說明。
+[b]改了公告，玩家沒看到？[/b]先等一分鐘，並確認檔案在「EN」這類語言資料夾裡，放在最外層不會被讀取。多人伺服器的管理員可以按「伺服器管理」→「重新載入」立刻檢查，每次隔 10 秒。
+[b]能不能一進伺服器就跳出公告？[/b]可以。沙盒「Minidoracat 公告欄」→「自動彈出模式」選「每次進入皆彈出」。
+[b]公告裡放圖片，玩家要另外訂閱嗎？[/b]不用。放 PNG 圖片，伺服器會自動傳給每位玩家。
+[b]喇叭按鈕不見了？[/b]到「選項」→「模組」勾回「顯示伺服器公告欄按鈕」，或直接按 Insert。
 
-[h2]🔗 Minidoracat 全系列[/h2]
-其他作品都在[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]，依需求自選訂閱。
-作者的伺服器：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]Minidoracat B42 PVE 伺服器 MOD 合集[/url]（台灣主機、純 PVE）。
+[h2]➕ 還有這些[/h2]
+標題、清單、顏色和圖片都能排進公告；公告可以分類；更新時保留你看到的位置；新公告有中英日語音，能換聲音、調音量或關掉，服主也能用自己錄的；鍵盤和手把都能操作。
+📖 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3817843626]完整說明：公告放哪裡、檔名規則、Markdown 語法、伺服器選項[/url]
 
-[h2]💬 回報與交流[/h2]
-[list]
-[*] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]GitHub Issues[/url]
-[*] [url=https://discord.gg/Gur2V67]Discord[/url]
-[/list]
+[h2]📦 選裝與語言[/h2]
+介面語言：繁體中文、简体中文、English、日本語、한국어、Русский、Español、Português、Türkçe、Français、Polski、Deutsch（翻譯有問題請回報）
 
-[h2]☕ 支持作者[/h2]
-覺得有幫助的話，請在這頁按個 👍 讚、到 GitHub 給個 ⭐ 星星，讓更多玩家找得到它。
-MOD 永遠免費。喜歡的話可以請我喝杯咖啡，贊助會用在伺服器與 MOD 開發上。原始碼公開在 GitHub。
-[url=https://ko-fi.com/minidoracat][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_kofi.png[/img][/url] [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42][img]https://raw.githubusercontent.com/Minidoracat/workshop-resources/refs/heads/main/badges/badge_github.png[/img][/url]
-
-[b]#Minidoracat[/b]
+🔗 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3809297109]Minidoracat 全系列收藏[/url]｜[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3855020552]作者的伺服器 MOD 合集[/url]（台灣主機、純 PVE）
+💬 [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/issues]回報問題（GitHub）[/url]｜[url=https://discord.gg/Gur2V67]Discord[/url]
+☕ 覺得有幫助，請在這頁按個 👍 讚。MOD 永遠免費，也可以[url=https://ko-fi.com/minidoracat]請我喝杯咖啡[/url]。
 
 Workshop ID: 3789836823
 Mod ID: MinidoracatNoticeBoardFor42
