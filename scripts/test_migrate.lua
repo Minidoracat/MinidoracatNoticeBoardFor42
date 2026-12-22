@@ -399,6 +399,26 @@ do
         end
     end
     assert(halves > 0, "no half file was put aside on a full disk")
+    -- the disk fills up, and then the power goes, or one more disk change fails: once there is space again
+    -- the whole text is back, never a half one taken for the real file
+    local function halfWay(stage)
+        return { [N .. "EN/post.txt"] = "abcd", [N .. "_upgrade/both-folders.txt"] = "end\n",
+            [N .. "_upgrade/copying.txt"] = N .. "EN/post.txt\n8\nend\n", [N .. "_upgrade/copying.bin"] = stage }
+    end
+    for _, start in ipairs({ "copy", "resume" }) do
+        for at = 1, total do for later = at, at + 12 do for _, left in ipairs({ 0, 2, 5 }) do for _, kind in ipairs({ "cut", "fault" }) do
+            reset({ ["EN/post.txt"] = "abcdefgh" }, start == "copy" and {} or halfWay("abcdefgh"))
+            onStep = function(n) if n == at then room = left end end
+            if kind == "cut" then stopAt = later else failAt = later end
+            pcall(boot, "x")
+            onStep, room, stopAt, failAt = nil, nil, nil, nil
+            local what = start .. ", full from " .. at .. " with " .. left .. ", " .. kind .. " " .. later
+            boot(what, "private")
+            assert(NEW[N .. "EN/post.txt"] == "abcdefgh", what .. ": half a notice for good")
+            for k in pairs(NEW) do assert(not k:find("_upgrade/copying", 1, true) and not k:find("spare", 1, true), what .. " left " .. k) end
+            checks = checks + 1
+        end end end end
+    end
     -- a write fails, and the owner replaces the half file at any moment while it is being put aside
     for _, edit in ipairs({ "old", "ol", "MINE" }) do
         for _, hook in ipairs({ "step", "check", "open" }) do
@@ -447,10 +467,6 @@ do
         assert(NEW[N .. "EN/post.txt"] == edit, "deleted " .. edit .. ", which was never saved")
     end
     -- the same while a half file of the last start is being put aside
-    local function halfWay(stage)
-        return { [N .. "EN/post.txt"] = "abcd", [N .. "_upgrade/both-folders.txt"] = "end\n",
-            [N .. "_upgrade/copying.txt"] = N .. "EN/post.txt\n8\nend\n", [N .. "_upgrade/copying.bin"] = stage }
-    end
     reset({ ["EN/post.txt"] = "abcdefgh" }, halfWay("abcdefgh")); boot("count", "private")
     for fault = 0, steps do for _, hook in ipairs({ "step", "check", "open" }) do -- fault 0: nothing fails
         local lost, at, done, twice = 0, 0, true, false

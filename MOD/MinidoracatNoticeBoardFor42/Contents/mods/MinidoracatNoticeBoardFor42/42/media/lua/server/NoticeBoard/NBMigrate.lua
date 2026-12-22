@@ -11,6 +11,7 @@ local CATEGORIES = ROOT .. Reader.CATEGORY_FILE
 local WORK = ROOT .. "_upgrade" .. SEP
 local COPYING = WORK .. "copying.txt" -- 正在複製的檔與應有大小，斷電後只收拾這一個
 local STAGE = WORK .. "copying.bin" -- 那個檔的完整內容：分得出半份檔和服主自己放的檔
+local SPARE = WORK .. "spare.bin" -- 再一份，只用來佔位置：磁碟滿時刪掉它，半份檔才有地方備份
 -- 第一次搬之前兩邊就都有的檔（用新的），給服主對照；有這個檔就代表搬過了
 local BOTH = WORK .. "both-folders.txt"
 local SERVER_ID = ROOT .. "serverid.txt"
@@ -51,19 +52,20 @@ local function nextBytes(input, left)
     return number(input:readUnsignedByte()), left - 1
 end
 
--- 引擎的整檔複製，寫完核對大小。目的地剛好有檔（服主這時放進來的）就不寫，回 false。
+-- 引擎的整檔複製，寫完核對大小。正式位置剛好有檔（服主這時放進來的）就不寫，回 false。
 -- 失敗時只清自己的工作檔；正式位置的可能已經是服主放的，由呼叫端比對內容後才清。
 local function copy(from, to)
+    local working = string.sub(to, 1, #WORK) == WORK
     return reading(from, function(input)
         local size = number(input:available())
-        if to ~= STAGE and Storage.present(to, false) then return false end
+        if not working and Storage.present(to, false) then return false end
         local output = Storage.output(to)
         if not output then error("cannot write " .. to) end
         local ok, sent = pcall(function() return input:transferTo(output) end)
         close(output)
         -- 要先確認新位置真的有檔：沒有的話 sizeOf 讀到的是舊檔，大小當然一樣
         if not ok or sent ~= size or not Storage.present(to, false) or sizeOf(to) ~= size then
-            if string.sub(to, 1, #WORK) == WORK then pcall(drop, to) end
+            if working then pcall(drop, to) end
             error("cannot write all of " .. to)
         end
         return true
@@ -202,10 +204,8 @@ local function setAside(path)
     local n = 1
     while Storage.present(WORK .. n .. ".bak", false) do n = n + 1 end
     local backup = WORK .. n .. ".bak"
-    if not pcall(copy, path, backup) then
-        drop(STAGE) -- 磁碟滿：拿掉暫存檔就放得下
-        copy(path, backup)
-    end
+    pcall(drop, SPARE) -- 磁碟滿時騰出位置。STAGE 不能先刪：再斷一次就沒得比對，半份檔會被當成正式版
+    copy(path, backup)
     if fingerprint(backup) ~= half or not beginsLike(backup, path, true) then return false end
     drop(path)
     return true
@@ -227,6 +227,7 @@ function NBMigrate.resume(only)
     end
     drop(COPYING)
     drop(STAGE)
+    drop(SPARE)
     return note
 end
 
@@ -234,6 +235,7 @@ local function fill(item)
     local path = item.path
     if not vacant(path) then return false end
     copy(path, STAGE) -- 新位置沒有，讀到的是舊檔
+    copy(STAGE, SPARE)
     writeRecord(COPYING, { path, tostring(sizeOf(STAGE)) })
     local ok, copied = pcall(function() return not replaced(item) and copy(STAGE, path) end)
     if not ok then
@@ -242,6 +244,7 @@ local function fill(item)
     end
     drop(COPYING) -- 先刪紀錄：有紀錄就一定比對得到完整內容
     drop(STAGE)
+    drop(SPARE)
     return copied
 end
 
