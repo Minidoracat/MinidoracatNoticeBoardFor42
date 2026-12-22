@@ -2,7 +2,7 @@
 管理者はテキストファイルを書くだけ。プレイヤーはゲーム内で読んで、検索して、言語も切り替えられます。
 
 [img]https://images.steamusercontent.com/ugc/10388623795472138023/908D0409228E9CAA0AD2047171B16253E63B4E89/[/img]
-[i]新しいお知らせは画面右上に通知が出ます。Insert で掲示板を開き、「次の未読」を押すとその内容が表示されます。[/i] ▶ [url=https://youtu.be/Ag2GmpaIPls]紹介動画を見る[/url]
+[i]新しいお知らせは画面右上に通知が出ます。Insert で掲示板を開き、「次の未読」を押すと未読のお知らせを順に読めます。[/i] ▶ [url=https://youtu.be/Ag2GmpaIPls]紹介動画を見る[/url]
 
 必須：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜シングル・マルチ両対応（マルチはサーバーに導入）｜途中追加・削除どちらも可能
 

@@ -2,7 +2,7 @@
 服主寫文字檔就好，玩家在遊戲裡看公告、搜尋、切換語言。
 
 [img]https://images.steamusercontent.com/ugc/17938774616223222545/19D754D4CFCC70ADD325FAC6671F9FFBCE1A0BA0/[/img]
-[i]新公告一到，畫面右上角就有通知；按 Insert 打開公告欄，再按「下一則未讀」就看到那一則。[/i] ▶ [url=https://youtu.be/ORZlJr6OK_U]看宣傳片[/url]
+[i]新公告一到，畫面右上角就有通知；按 Insert 打開公告欄，再按「下一則未讀」一則一則看。[/i] ▶ [url=https://youtu.be/ORZlJr6OK_U]看宣傳片[/url]
 
 必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜單人、多人都能用（多人要裝在伺服器）｜中途加入、移除都可以
 

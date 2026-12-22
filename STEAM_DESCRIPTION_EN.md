@@ -2,7 +2,7 @@
 You write a plain text file; players read it, search it and switch languages in the game.
 
 [img]https://images.steamusercontent.com/ugc/10388623795472138023/908D0409228E9CAA0AD2047171B16253E63B4E89/[/img]
-[i]A new notice pops up in the top right. Press Insert to open the board, then "Next unread" to read it.[/i] ▶ [url=https://youtu.be/MRN68KpA2vU]Watch the trailer[/url]
+[i]A new notice pops up in the top right. Press Insert to open the board, then "Next unread" to go through what you haven't read.[/i] ▶ [url=https://youtu.be/MRN68KpA2vU]Watch the trailer[/url]
 
 Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | Singleplayer and multiplayer (in multiplayer the server must have it) | Safe to add or remove mid-save
 

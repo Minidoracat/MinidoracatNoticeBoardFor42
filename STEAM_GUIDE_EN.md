@@ -12,7 +12,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [*] [b]Multiplayer[/b]: the server must enable this mod.
 [/list]
 {{img:notify-open-en.gif}}
-[i]What players see: a new-notice alert in the top right, Insert to open the board, then "Next unread" to read it.[/i]
+[i]What players see: a new-notice alert in the top right, Insert to open the board, then "Next unread" to go through unread notices.[/i]
 [olist]
 [*] [b]Start once[/b]: enable the mod and start the server (or a singleplayer game) once. If there are no notices yet, EN and CH starter examples are created.
 [*] [b]Write notices[/b]: in the notice folder (see "Where notices live"), add your own .md or .txt file to the EN folder, e.g. 20_news.md, and every player gets it. EN is the default notice language. If you edit the examples instead, change the file in both EN and CH.
