@@ -1,14 +1,14 @@
 [b]公告改完保存，玩家画面就会弹出通知，不用重启服务器。[/b]
 服主写文本文件就行，玩家在游戏里看公告、搜索、切换语言。
 
-[img]https://images.steamusercontent.com/ugc/13193521198926024803/4FA72C7399F1EE4CDD04405AC618B0BC2448FBC9/[/img]
-[i]公告栏打开就是这样：左边选公告，右边看内容，图片和颜色都能放。[/i] ▶ [url=https://www.bilibili.com/video/BV1KdYA6ME5D]看宣传片[/url]
+[img]https://images.steamusercontent.com/ugc/17938774616223222545/19D754D4CFCC70ADD325FAC6671F9FFBCE1A0BA0/[/img]
+[i]新公告一到，画面右上角就有通知；按 Insert 打开公告栏，再点「下一篇未读」就看到那一篇。[/i] ▶ [url=https://www.bilibili.com/video/BV1KdYA6ME5D]看宣传片[/url]
 
 必装：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜单人、多人都能用（多人要装在服务器）｜中途加入、移除都可以
 
 [h2]✨ 三个重点[/h2]
 [h3]保存就推送[/h3]
-改完保存，在线玩家会自动收到，默认每 60 秒检查一次。急的话，多人服务器的管理员可以让它立刻检查。
+默认每 60 秒检查一次，改完保存就好。急的话，多人服务器的管理员可以让它立刻检查。
 
 [h3]同一篇公告，各看各的语言[/h3]
 [img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]

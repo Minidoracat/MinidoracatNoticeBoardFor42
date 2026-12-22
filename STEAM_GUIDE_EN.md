@@ -11,12 +11,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [*] [b]Requires[/b]: Build 42.23.0+ (does not load on 42.22) and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url].
 [*] [b]Multiplayer[/b]: the server must enable this mod.
 [/list]
-{{img:board-en.gif}}
-[i]The board in the game: pick a notice on the left, read it on the right.[/i]
+{{img:notify-open-en.gif}}
+[i]What players see: a new-notice alert in the top right, Insert to open the board, then "Next unread" to read it.[/i]
 [olist]
 [*] [b]Start once[/b]: enable the mod and start the server (or a singleplayer game) once. If there are no notices yet, EN and CH starter examples are created.
 [*] [b]Write notices[/b]: in the notice folder (see "Where notices live"), add your own .md or .txt file to the EN folder, e.g. 20_news.md, and every player gets it. EN is the default notice language. If you edit the examples instead, change the file in both EN and CH.
-[*] [b]Save[/b]: the server checks for changes every 60 seconds by default, then sends them to online players with an alert. In multiplayer, an admin can select Server admin → Reload to check right away; in singleplayer, wait for the automatic check.
+[*] [b]Save[/b]: the server checks for changes every 60 seconds by default, then sends them to online players. In multiplayer, an admin can select Server admin → Reload to check right away; in singleplayer, wait for the automatic check.
 [*] [b]Players open the board[/b]: click the speaker icon or press Insert. The number on the icon shows how many notices are unread.
 [/olist]
 === 🧰 Where notices live
@@ -153,7 +153,7 @@ New or updated notices play one sound per batch. Open Settings on the toolbar to
 [list]
 [*] [b]What it is[/b]: to play your own recorded line for new notices, make a small MOD that only holds the audio file, upload it to the Workshop and add it to the server's Mods= and WorkshopItems=.
 [*] [b]Who hears it[/b]: players whose voice setting is Auto hear that line, and the menu shows "Auto (server voice)".
-[*] [b]Template download[/b]: [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/releases/latest/download/NoticeBoardVoicePackExample.zip]NoticeBoardVoicePackExample.zip[/url], then follow the README.txt inside (four languages).
+[*] [b]Template download[/b]: [url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/releases/latest/download/NoticeBoardVoicePackExample.zip]voice pack template (zip file)[/url], then follow the README.txt inside (four languages).
 [*] [b]Before uploading[/b]: give the pack its own id.
 [/list]
 === ⚙️ Admin tools

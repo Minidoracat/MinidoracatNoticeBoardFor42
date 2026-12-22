@@ -11,12 +11,12 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [*] [b]需要[/b]：遊戲 Build 42.23.0 以上（42.22 無法載入），並一併訂閱必要前置 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]。
 [*] [b]多人遊戲[/b]：需要伺服器啟用本 MOD。
 [/list]
-{{img:board-zh.gif}}
-[i]玩家打開公告欄：左邊選公告，右邊看內容。[/i]
+{{img:notify-open-zh.gif}}
+[i]玩家這邊：右上角跳出新公告通知，按 Insert 打開公告欄，再按「下一則未讀」看那一則。[/i]
 [olist]
 [*] [b]開一次伺服器[/b]：啟用本 MOD 後開一次伺服器（或單人遊戲）。還沒有任何公告時，會自動建立 EN 與 CH 的入門範例。
 [*] [b]寫公告[/b]：在公告資料夾（見「公告放在哪裡」）的 EN 資料夾新增自己的 .md 或 .txt，例如 20_news.md，所有玩家都會收到。EN 是預設公告語言，內容寫中文也可以。要改範例的話，EN 和 CH 的同名檔都要改。
-[*] [b]存檔就推送[/b]：伺服器預設每 60 秒檢查一次，有變更就送給線上玩家並跳出通知。多人伺服器的管理員可以按「伺服器管理 → 重新載入」立刻檢查；單人遊戲請等自動檢查。
+[*] [b]存檔就推送[/b]：伺服器預設每 60 秒檢查一次，有變更就送給線上玩家。多人伺服器的管理員可以按「伺服器管理 → 重新載入」立刻檢查；單人遊戲請等自動檢查。
 [*] [b]玩家開公告板[/b]：點喇叭圖示，或按 Insert。圖示上的數字是未讀公告數。
 [/olist]
 === 🧰 公告放在哪裡
@@ -154,7 +154,7 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 [list]
 [*] [b]做什麼[/b]：想讓新公告播你們自己錄的語音，可以做一個只放音檔的小 MOD 上傳 Workshop，再加進伺服器的 Mods= 與 WorkshopItems=。
 [*] [b]玩家聽到什麼[/b]：語音設定是「自動」的玩家會改播這段語音，選單顯示「自動（使用伺服器語音）」。
-[*] [b]範本下載[/b]：[url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/releases/latest/download/NoticeBoardVoicePackExample.zip]NoticeBoardVoicePackExample.zip[/url]，解開後照裡面的 README.txt（中英日四語）做。
+[*] [b]範本下載[/b]：[url=https://github.com/Minidoracat/MinidoracatNoticeBoardFor42/releases/latest/download/NoticeBoardVoicePackExample.zip]語音包範本（zip 檔）[/url]，解開後照裡面的 README.txt（中英日四語）做。
 [*] [b]上傳前[/b]：務必把範本 id 改成自己的。
 [/list]
 === ⚙️ 管理員工具

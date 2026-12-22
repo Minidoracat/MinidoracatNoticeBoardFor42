@@ -4,14 +4,14 @@ title=[B42] Notice Board by Minidoracat
 description=[b]Save a notice and your players get an alert in the game. No server restart.[/b]
 description=You write a plain text file; players read it, search it and switch languages in the game.
 description=
-description=[img]https://images.steamusercontent.com/ugc/12103422297024849349/848EB2AEB3684B7CC6E5A3D350C03579BDC135ED/[/img]
-description=[i]The board in the game: pick a notice on the left, read it on the right, pictures and colors included.[/i] ▶ [url=https://youtu.be/MRN68KpA2vU]Watch the trailer[/url]
+description=[img]https://images.steamusercontent.com/ugc/10388623795472138023/908D0409228E9CAA0AD2047171B16253E63B4E89/[/img]
+description=[i]A new notice pops up in the top right. Press Insert to open the board, then "Next unread" to read it.[/i] ▶ [url=https://youtu.be/MRN68KpA2vU]Watch the trailer[/url]
 description=
 description=Required: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url] | Singleplayer and multiplayer (in multiplayer the server must have it) | Safe to add or remove mid-save
 description=
 description=[h2]✨ What it does[/h2]
 description=[h3]Save the file, and it's sent[/h3]
-description=Save your notice file and online players get it automatically; by default the server checks for changes every 60 seconds. For something urgent, an admin on a multiplayer server can press "Reload" to check right away.
+description=By default the server checks for changes every 60 seconds, so saving is all you do. For something urgent, an admin on a multiplayer server can press "Reload" to check right away.
 description=
 description=[h3]One notice, everyone's own language[/h3]
 description=[img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]

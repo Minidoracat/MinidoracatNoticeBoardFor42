@@ -1,14 +1,14 @@
 [b]公告改完存檔，玩家畫面就會跳出通知，不用重啟伺服器。[/b]
 服主寫文字檔就好，玩家在遊戲裡看公告、搜尋、切換語言。
 
-[img]https://images.steamusercontent.com/ugc/13193521198926024803/4FA72C7399F1EE4CDD04405AC618B0BC2448FBC9/[/img]
-[i]公告欄打開就是這樣：左邊選公告，右邊看內容，圖片和顏色都能放。[/i] ▶ [url=https://youtu.be/ORZlJr6OK_U]看宣傳片[/url]
+[img]https://images.steamusercontent.com/ugc/17938774616223222545/19D754D4CFCC70ADD325FAC6671F9FFBCE1A0BA0/[/img]
+[i]新公告一到，畫面右上角就有通知；按 Insert 打開公告欄，再按「下一則未讀」就看到那一則。[/i] ▶ [url=https://youtu.be/ORZlJr6OK_U]看宣傳片[/url]
 
 必裝：[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3789836701]Minidoracat UI Library[/url]｜單人、多人都能用（多人要裝在伺服器）｜中途加入、移除都可以
 
 [h2]✨ 三個重點[/h2]
 [h3]存檔就推送[/h3]
-改完存檔，線上玩家會自動收到，預設每 60 秒檢查一次。急的話，多人伺服器的管理員可以叫它立刻檢查。
+預設每 60 秒檢查一次，改完存檔就好。急的話，多人伺服器的管理員可以叫它立刻檢查。
 
 [h3]同一則公告，各看各的語言[/h3]
 [img]https://images.steamusercontent.com/ugc/15696320120904963693/099EEBF90C980792F691A7C0063819BEA4E9970E/[/img]
