@@ -24,6 +24,7 @@ NBServer.AUTHORITY = isServer() or not isClient()
 if not NBServer.AUTHORITY then
     return NBServer
 end
+require "NoticeBoard/NBMigrate"
 
 local LOG_NAME = "MinidoracatNoticeBoardFor42"
 local LOG_PREFIX = "[MinidoracatNoticeBoardFor42]"
@@ -65,7 +66,7 @@ Edit this file to publish your own notice.
 - One file becomes one item in the notice list.
 - Put files in NoticeBoard/<LANG>/ or a declared category folder.
 - Notices live in mod_storage/minidoracatnoticeboardfor42/NoticeBoard/ under your cachedir.
-- Boards from 42.22 stay in Lua/NoticeBoard/; read the admin guide before moving them.
+- Old notices in Lua/NoticeBoard/ are copied there when the server starts.
 ]]
 
 -- 範例包（admin 面板「重建範例」按鈕）：把 MOD 內建的範例公告**直接寫進 live tree**
@@ -134,6 +135,8 @@ local function newState()
         imageProbeCursor = nil,
         imgCooldownAt = {},
         readIntUsable = nil,
+        -- 給管理視窗：pending 還沒搬完、old 舊資料夾還在、kept 搬之前兩邊就都有的檔數。
+        boardInfo = nil,
     }
 end
 
@@ -216,23 +219,21 @@ local function closeReader(reader)
     end
 end
 
-local function readSingleLine(path, allowWhitespace)
+-- firstOnly：只取第一個非空白行（前後空白、BOM 都剝掉），其餘照讀完，讀取中斷才看得出來。
+local function readSingleLine(path, firstOnly)
     local reader
     local ok, value = pcall(function()
         reader = Storage.reader(path)
         if not reader then return nil end
-        if allowWhitespace then
-            local mode
+        if firstOnly then
+            local first
             local line = Storage.firstLine(reader)
             while line ~= nil do
-                local value = string.match(line, "^%s*(.-)%s*$")
-                if value ~= "" then
-                    if mode then error("expected one nonempty line") end
-                    mode = value
-                end
+                first = first or string.match(line, "^%s*(.-)%s*$")
+                if first == "" then first = nil end
                 line = Storage.line(reader:readLine())
             end
-            return mode
+            return first
         end
         local line = Storage.line(reader:readLine())
         if not line or Storage.line(reader:readLine()) ~= nil then error("expected one line") end
@@ -269,7 +270,7 @@ local function writeTextFile(path, content)
     local ok, writeError = pcall(function()
         writer = Storage.writer(path)
         if not writer then
-            error("getFileWriter returned nil")
+            error("storage writer returned nil")
         end
         writer:write(content)
         writer:close()
@@ -316,7 +317,7 @@ local function writeTextFile(path, content)
     return true, nil
 end
 
-local function loadOrCreateServerId()
+local function loadOrCreateServerId(writable)
     if not isServer() then return "SP" end
     local sid, err = readSingleLine(SERVER_ID_FILE, false)
     if validServerId(sid) then return sid end
@@ -324,6 +325,7 @@ local function loadOrCreateServerId()
         logLine("server id unreadable or invalid; preserved: " .. safeLogValue(err or "invalid format", LOG_VALUE_LIMIT))
         return nil
     end
+    if not writable then return nil end
     sid = generateServerId()
     local written, writeError = writeTextFile(SERVER_ID_FILE, sid .. "\n")
     if written then return sid end
@@ -331,8 +333,9 @@ local function loadOrCreateServerId()
     return nil
 end
 
--- 只把管理員維護的內容算成公告樹。SP/合作模式的玩家設定、SID、快取不代表已搬完。
+-- 只把管理員維護的內容算成公告樹。SP/合作模式的玩家設定、SID、快取不算。
 local BOARD_MODE = Reader.NOTICE_ROOT .. getFileSeparator() .. "storage.ini"
+local MOVE_ERROR_LIMIT = 200 -- 訊息開頭是相對路徑，64 會切掉原因；全是本機字串，不受對端控制
 local function hasBoard(legacy)
     local root = Reader.NOTICE_ROOT .. getFileSeparator()
     if Storage.present(root .. Reader.CATEGORY_FILE, legacy)
@@ -344,25 +347,61 @@ local function hasBoard(legacy)
     return false
 end
 
-local function selectBoard(polling)
+-- 回傳 mode、是否全新、能不能寫檔。private：搬完了，只認新位置。
+-- merged：還沒搬完，新檔優先、缺的讀舊檔，下次開服接著搬。
+local function selectBoard()
+    local saved, err
     if Storage.present(BOARD_MODE, false) then
-        local mode, err = readSingleLine(BOARD_MODE, true)
-        if mode ~= "private" or not Storage.present(BOARD_MODE, false) then
-            error("check NoticeBoard/storage.ini before enabling this board: " .. (err or "expected private"))
+        saved, err = readSingleLine(BOARD_MODE, true)
+        if err then
+            -- 已搬完的伺服器一時讀不到標記，不能重搬：服主刪掉的舊公告會全部回來。
+            logLine("cannot read storage.ini; using the new folder only, nothing is written on this start: "
+                .. safeLogValue(err, LOG_VALUE_LIMIT))
+            return "private", false, false
         end
-        return "private", false
+        if string.lower(saved or "") == "private" then
+            local ok, why = pcall(NBMigrate.serverId)
+            if not ok then logLine("server id not moved yet: " .. safeLogValue(why, MOVE_ERROR_LIMIT)) end
+            return "private", false, true
+        end
     end
-    local current = hasBoard(false)
-    if polling or hasBoard(true) then
-        if not current then return "legacy", false end
-        -- 即使下次啟動時新目錄已刪空，也不能退回重播舊文。
-        local saved, err = writeTextFile(BOARD_MODE, "conflict\n")
-        if not saved then logLine("cannot record storage conflict: " .. safeLogValue(err, LOG_VALUE_LIMIT)) end
-        error("mixed notice roots; back up and reconcile both trees before setting storage.ini to private")
+    local first = not hasBoard(false) and not hasBoard(true)
+    Storage.board = "merged"
+    local startMs = getTimestampMs()
+    local result, resumed
+    local ok, problem = pcall(function()
+        if hasBoard(true) then
+            resumed = NBMigrate.resume(nil)
+            result = NBMigrate.run()
+        elseif string.lower(saved or "") == "conflict" or NBMigrate.started() then
+            -- 以前見過舊公告（0.12.1 的 conflict，或搬過一部分），現在卻找不到：不能當成搬完
+            error("Lua/NoticeBoard is missing; put it back, or write private in storage.ini to go on without it")
+        else
+            resumed = NBMigrate.serverId()
+        end
+        local written, why = writeTextFile(BOARD_MODE, "private\n")
+        if not written then error("storage.ini: " .. tostring(why)) end
+    end)
+    if resumed then logLine("interrupted copy: " .. safeLogValue(resumed, MOVE_ERROR_LIMIT)) end
+    if not ok then
+        logLine("moving notices from Lua/NoticeBoard is not finished; both folders stay readable and the next start"
+            .. " continues: " .. safeLogValue(problem, MOVE_ERROR_LIMIT))
+        return "merged", false, false
     end
-    local saved, err = writeTextFile(BOARD_MODE, "private\n")
-    if not saved then error("cannot verify storage.ini: " .. tostring(err)) end
-    return "private", not current
+    if result then
+        logLine("notices moved from Lua/NoticeBoard: copied=" .. tostring(result.copied)
+            .. " kept-new=" .. tostring(#result.kept)
+            .. " ms=" .. tostring(math.floor(getTimestampMs() - startMs)) .. "; the old folder is unchanged")
+        if #result.kept > 0 then
+            logLine("both folders had these files, the new ones are used (all names: _upgrade/both-folders.txt): "
+                .. summarize(result.kept, 32))
+        end
+        if #result.unlisted > 0 then
+            logLine("these old folders had nothing more to copy (if a notice is missing, fix the folder"
+                .. " permission, delete storage.ini and restart): " .. summarize(result.unlisted, 32))
+        end
+    end
+    return "private", first, true
 end
 
 -- 「這個路徑上確定沒有檔案」。**探測失敗一律回 false**：分不清「不存在」與「讀不到」時，
@@ -549,9 +588,8 @@ local examplePackManifest = Core.examplePackFiles
 -- 還原成出貨版本並立刻生效」。安全邊界是「只碰這 5 個固定相對路徑」——另一個語系的目錄、
 -- images/、以及服主自己新增的公告檔全部不在其中。
 local function writeExamplePack(language)
-    if Storage.board ~= "private" then
-        logLine(Storage.board == "legacy" and "examples blocked: migrate Lua/NoticeBoard before rebuilding"
-            or "examples blocked: check NoticeBoard/storage.ini and the startup log")
+    if NBServer.state.readOnly or Storage.board ~= "private" then
+        logLine("examples blocked: nothing is written on this start; see the startup log")
         return BOARD_MODE
     end
     local files = examplePackManifest(language)
@@ -668,6 +706,11 @@ local function updateImageIssueLog()
     state.imageIssueSignature = signature
 end
 
+local function imagePath(name)
+    return Reader.NOTICE_ROOT .. getFileSeparator()
+        .. Image.IMAGE_DIR .. getFileSeparator() .. name
+end
+
 local function listImageNames()
     local ok, files = pcall(function()
         return Storage.list(IMAGE_DIR)
@@ -680,7 +723,7 @@ local function listImageNames()
     end
 
     local names = {}
-    local aliases = Storage.board == "private" and {} or nil
+    local aliases = {}
     local index
     for index = 0, files:size() - 1 do
         local name = files:get(index)
@@ -700,15 +743,25 @@ local function listImageNames()
     -- 這裡先剔除（排序後保留第一個，結果才穩定）並記 issue，否則問題會被丟到 client 端才爆。
     local unique = {}
     local lowered = {}
+    local swapped = false
     for index = 1, #names do
         local key = string.lower(names[index])
-        if rawget(lowered, key) then
-            addImageIssue("img-dupname", names[index], nil)
+        local at = rawget(lowered, key)
+        if at then
+            -- 還沒搬完時兩邊的檔混在一起排：新位置的圖優先，不論大小寫排在前或後
+            local dropped = names[index]
+            if Storage.board == "merged" and Storage.present(imagePath(dropped), false)
+                and not Storage.present(imagePath(unique[at]), false) then
+                dropped, unique[at] = unique[at], dropped
+                swapped = true
+            end
+            addImageIssue("img-dupname", dropped, nil)
         else
-            lowered[key] = true
             unique[#unique + 1] = names[index]
+            lowered[key] = #unique
         end
     end
+    if swapped then Core.sortSafe(unique) end -- 張數上限與輪替探測都靠這個順序
     return unique, nil
 end
 
@@ -725,17 +778,6 @@ local function closeImageJob(job)
     end
 end
 
-local function pauseBoard(reason)
-    local state = NBServer.state
-    Storage.board = "blocked"
-    state.started = false
-    closeImageJob(state.imageJob)
-    state.imageJob = nil
-    state.imageQueue = {}
-    logLine("notice updates paused; check storage and restart: " .. safeLogValue(reason, LOG_VALUE_LIMIT))
-    return false
-end
-
 local function recomputeImageTotal()
     local state = NBServer.state
     local total = 0
@@ -744,11 +786,6 @@ local function recomputeImageTotal()
         total = total + entry.b
     end
     state.imageTotalBytes = total
-end
-
-local function imagePath(name)
-    return Reader.NOTICE_ROOT .. getFileSeparator()
-        .. Image.IMAGE_DIR .. getFileSeparator() .. name
 end
 
 -- 只問大小、不讀內容：getFileInput 回的是 DataInputStream(FileInputStream)
@@ -845,20 +882,8 @@ local function scanImages(forceAll)
         queued[state.imageQueue[index]] = true
     end
 
-    -- 有 job 在飛時整輪不探測。getFileInput 把開好的串流存在**static** 欄位
-    -- （LuaManager.java:2723 `private static FileInputStream inStream;`）：檔案存在但
-    -- new FileInputStream 拋例外時（防毒／FTP 鎖檔、EMFILE），LuaManager.java:6873-6881
-    -- 只 log 不 return，照樣 fall-through 到 `return new DataInputStream(inStream)`
-    -- —— 拿到的是**上一個成功開啟的串流**。那會讓 available() 回報 job 檔案的剩餘位元組數
-    -- （比錯大小、把一張好圖的 entry 靜默丟掉），而且底下的 close() 會直接關掉編碼中的串流。
-    -- 不在 job 進行中開檔，NBServer **自己**就不會踩到這個別名窗口；代價只是延後一個
-    -- 輪詢週期才偵測到覆蓋。
-    -- ponytail: 這道守衛只管得住本檔。SP 下 client 與 server 是同一個 Lua VM、共用同一個
-    -- static inStream，NBImageCache.fileSize（NBImageCache.lua:93，由 pumpVerify 在
-    -- Events.OnTick 呼叫）也會開 getFileInput；快取檔存在但開啟失敗（防毒鎖檔）時，
-    -- 它拿到的就是本檔跨 tick 持有的 job 串流，接著把它 close() 掉。屬既有行為、非本守衛
-    -- 引入：後果是該 job 下一批讀取拋錯 -> img-read issue -> 該圖重新排隊（會自癒，但可能
-    -- 反覆）。要真正關掉窗口得在 NBCore 放一個「串流使用中」旗標讓兩邊互斥，代價大於現況。
+    -- 有 job 在飛時整輪不探測大小：編碼中的串流跨 tick 開著，不同時開關同一個目錄的檔。
+    -- 代價只是延後一個輪詢週期才偵測到覆蓋。
     local canProbe = state.imageJob == nil
     local name
     for name in pairs(state.imageEntries) do
@@ -1015,7 +1040,6 @@ local function startNextImageJob()
             local job = { input = input, confirm = confirm }
             if not ok or input == nil or type(size) ~= "number" then
                 closeImageJob(job)
-                if Storage.board == "blocked" then return false end
                 addImageIssue("img-read", name, ok and "unreadable" or tostring(size))
             elseif size <= 0 then
                 closeImageJob(job)
@@ -1171,7 +1195,6 @@ end
 local function pumpImageEncode()
     local state = NBServer.state
     if not state.imageJob and not startNextImageJob() then
-        if Storage.board == "blocked" then return pauseBoard("image source conflict") end
         local published = false
         -- 佇列還沒抽乾就不結算。startNextImageJob 回 false 有兩種可能：佇列空了，或是撞到
         -- 每次抽取的開檔上限。後者的 issue 清單還是半套的，這裡結算會逐 tick 寫一行
@@ -1567,21 +1590,13 @@ end
 local function refreshSnapshot(reason, forceAll)
     local state = NBServer.state
     if Storage.board == "blocked" then return false end
-    if Storage.board == "legacy" then
-        local ok, mode = pcall(selectBoard, true)
-        if not ok or mode ~= "legacy" then
-            return pauseBoard(mode)
-        end
-    end
     -- 圖片沿用同一輪詢節奏，不另開輪詢；實際的讀檔／編碼由 pumpImageEncode 每 tick 分批做。
     local scanOk, scanError = pcall(scanImages, forceAll == true)
-    if Storage.board == "blocked" then return pauseBoard("image source conflict") end
     if not scanOk then
         logLine("image scan failed: " .. safeLogValue(scanError))
     end
 
     local ok, built = pcall(buildLanguageCaches)
-    if Storage.board == "blocked" then return pauseBoard("notice source conflict") end
     if not ok then
         logLine("notice refresh failed: " .. safeLogValue(built))
         return false
@@ -2006,6 +2021,20 @@ local function isAdmin(player)
     return type(accessLevel) == "string" and string.lower(accessLevel) == "admin"
 end
 
+-- 管理視窗要寫「公告現在改哪個資料夾」。搬移只在開服時做，所以註冊時送一次就夠；只送給 admin。
+local function sendBoardInfo(player)
+    local info = NBServer.state.boardInfo
+    if not info or not isAdmin(player) then
+        return
+    end
+    local ok, sendError = pcall(function()
+        sendServerCommand(player, NBServer.MODULE, "boardInfo", info)
+    end)
+    if not ok then
+        logLine("board info send failed: " .. safeLogValue(sendError, LOG_VALUE_LIMIT))
+    end
+end
+
 -- client 送來的語系切換序號。信任邊界：非整數／超出上界一律當作「舊版 client 沒送」。
 local function normalizeLanguageSeq(args)
     local value = type(args) == "table" and rawget(args, "lseq") or nil
@@ -2051,6 +2080,7 @@ local function handleRegister(player, args)
     state.registrations[username] = language
     state.online[username] = player
     state.langSeq[username] = seq
+    sendBoardInfo(player)
     if languageChanged then
         cancelJob(username)
     end
@@ -2435,22 +2465,27 @@ function NBServer.onServerStarted()
     -- 於是持續推送 sid=nil 的 manifest，client 只看得到「同步逾時」，根因完全被掩蓋。
     state.started = false
     state.defaultLanguage = validateDefaultLanguage(true)
-    local storageOk, mode, first = pcall(selectBoard, false)
+    local old
+    local storageOk, mode, first, writable = pcall(function()
+        old = hasBoard(true)
+        return selectBoard()
+    end)
     if not storageOk then
         Storage.board = "blocked"
         logLine("notice board disabled: " .. safeLogValue(mode, LOG_VALUE_LIMIT))
         return
     end
     Storage.board = mode
-    logLine("notice root=" .. Storage.prefix(mode == "legacy") .. Reader.NOTICE_ROOT .. " mode=" .. mode)
-    if mode == "legacy" then
-        logLine("legacy notices are read-only; migrate the complete tree before rebuilding examples")
-    elseif mode == "private" and hasBoard(true) then
-        logLine("ignoring legacy notices under Lua/NoticeBoard; archive the old tree outside both roots")
+    state.readOnly = not writable
+    logLine("notice root=" .. Storage.prefix(false) .. Reader.NOTICE_ROOT .. " mode=" .. mode)
+    old = old and (writable or mode == "merged") -- 讀不到標記時不知道搬完沒有，不對管理員下結論
+    if mode == "private" and old then
+        logLine("Lua/NoticeBoard is no longer read; edit the notices under notice root")
     end
+    state.boardInfo = { pending = mode == "merged", old = old, kept = old and NBMigrate.keptCount() or 0 }
 
     -- sid 取得失敗不可致命：拿不到就用一次性 fallback，讓協定仍有合法 sid（只是已讀狀態不跨重啟）
-    local sidOk, sid = pcall(loadOrCreateServerId)
+    local sidOk, sid = pcall(loadOrCreateServerId, writable)
     if not sidOk or (sid ~= "SP" and not validServerId(sid)) then
         if not sidOk then
             logLine("server id generation failed: " .. safeLogValue(sid))
@@ -2495,14 +2530,13 @@ function NBServer.onServerStarted()
         state.localLanguage = currentLocalLanguage()
     end
 
-    if mode ~= "legacy" then
+    if writable then
         ensureCategoriesFile()
         if first then bootstrapIfEmpty() end
         ensureImagesReadme()
     end
     warnExampleVoicePack()
     refreshSnapshot("startup", true)
-    if Storage.board == "blocked" then return end
     state.lastPollMs = getTimestampMs()
     rebuildOnlinePlayers()
     -- 全部初始化成功才開啟輪詢；中途拋錯則 started 維持 false，寧可完全不運作也不要
@@ -2535,10 +2569,8 @@ function NBServer.onTickEvenPaused()
     if now - state.lastPollMs >= pollIntervalMs() then
         state.lastPollMs = now
         refreshSnapshot("poll", false)
-        if not state.started then return end
     end
     local pumpOk, pumpResult = pcall(pumpImageEncode)
-    if not state.started then return end
     if not pumpOk then
         logLine("image pump failed: " .. safeLogValue(pumpResult))
     elseif pumpResult then

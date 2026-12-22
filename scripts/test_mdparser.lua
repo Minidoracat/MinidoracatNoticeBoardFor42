@@ -4737,6 +4737,20 @@ end)()
             "不是固定受管檔數的 count 必須丟棄：" .. tostring(BAD_COUNTS[badIndex]))
     end
 
+    -- 管理視窗的公告資料夾資訊：不是狀態事件，只存起來給 NBAdmin 讀；形狀壞掉就當沒收到
+    clientState.boardInfo = nil
+    for _, bad in ipairs({ "x", {}, { kept = "3" }, { pending = true }, { pending = "yes", old = true, kept = 3 },
+        { pending = false, old = true, kept = -1 }, { pending = false, old = true, kept = 1 / 0 },
+        { pending = false, old = true, kept = 0 / 0 } }) do
+        serverSays(MODULE, "boardInfo", bad)
+    end
+    serverSays("SomeOtherMod", "boardInfo", { pending = false, old = true, kept = 3 })
+    checkEqual(NBClient.getBoardInfo(), nil, "壞掉或別的 MOD 送的資料夾資訊必須丟棄")
+    checkEqual(#serverSays(MODULE, "boardInfo", { pending = false, old = true, kept = 3 }), 0,
+        "資料夾資訊不發狀態事件")
+    local info = NBClient.getBoardInfo()
+    check(info.pending == false and info.old == true and info.kept == 3, "資料夾資訊存成管理視窗要的形狀")
+
     clientCommands = {}
 end)()
 
@@ -6927,7 +6941,7 @@ end)()
     Skin.reset()
 end)()
 
--- 模擬 RC4 的逐檔 fallback 與聯集列舉；公告根、玩家設定及 SID 有不同的接管時機。
+-- 模擬引擎的逐檔 fallback 與聯集列舉；公告根、玩家設定及 SID 有不同的接管時機。
 ;(function()
     local old, private = {}, {}
     local base = getMyDocumentFolder() .. "/"
@@ -6944,7 +6958,7 @@ end)()
         return present(old, path:sub(#base + 5))
     end
     local store = {}
-    local interrupted, deleteAtOpen, replaceAtOpen, createAtOpen
+    local interrupted, deleteAtOpen, replaceAtOpen, deleteFails
     local function openFile(path)
         if path == deleteAtOpen then private[path] = nil end
         local data = private[path] or old[path]
@@ -6953,7 +6967,6 @@ end)()
             replaceAtOpen = nil
             return old[path]
         end
-        if path == createAtOpen then private[path] = "new" end
         return data
     end
     function store:reader(path)
@@ -6977,8 +6990,20 @@ end)()
         return {
             available = function() return #data - offset end,
             read = function() offset = offset + 1; return data:byte(offset) or -1 end,
+            readUnsignedByte = function() offset = offset + 1; return data:byte(offset) end,
+            transferTo = function(_, output) output.put(data); return #data end,
             close = function() end,
         }
+    end
+    function store:dataOutput(path)
+        if not fsWorking then return nil end
+        private[path] = ""
+        return { put = function(data) private[path] = data end, close = function() end }
+    end
+    function store:delete(path)
+        if deleteFails then return false end
+        private[path] = nil
+        return true
     end
     local cutAt
     function store:writer(path)
@@ -7056,11 +7081,16 @@ end)()
     cutAt = 0
     check(not mark() and private[read] == "", "開成功後吞寫留下空檔不能算已讀")
     cutAt = nil
-    check(not mark() and private[read] == "" and old[read]:find("saved.txt"), "重開不覆寫被遮蔽的舊紀錄")
+    deleteFails = true
+    check(not mark() and private[read] == "" and old[read]:find("saved.txt"), "空檔移不開時不寫入，舊紀錄還在")
+    deleteFails = false
+    local oldRead = old[read]
+    check(mark() and private[read]:find("11111111|saved.txt=12345678", 1, true) and old[read] == oldRead,
+        "空的新紀錄移開後讀回舊紀錄，再寫新檔")
     private[read] = nil
     check(mark() and mark() and clientState.readState["00000000"]["other.txt"] == "abcd1234",
         "首次寫入與重開保留他服已讀")
-    for _, bad in ipairs({ "", "broken", "#NB1\n12345678|a.txt=11111111\n" }) do
+    for _, bad in ipairs({ "broken", "#NB1\n12345678|a.txt=11111111\n" }) do
         private[read] = bad
         check(not mark() and private[read] == bad, "壞檔與缺尾不可覆蓋")
     end
@@ -7070,61 +7100,82 @@ end)()
     local categories = "NoticeBoard/categories.txt"
     old[news], old[sid], old[categories] = "# OLD", string.rep("a", 32), "events|EN|Old"
     env.isClient, env.isServer = false, true
-    NBServer.onServerStarted()
-    check(serverState.started and serverState.sid == old[sid] and not private[sid]
-        and serverState.languageCaches.EN.byId[id].title == "OLD", "舊公告與 SID 唯讀")
+    -- 逐檔搬移、斷電與寫入失敗在 test_migrate.lua；這裡驗伺服器整條流程與管理視窗的通知。
+    local png, readme = "NoticeBoard/images/logo.png", "NoticeBoard/images/00_README.txt"
+    old[png] = "OLD"
+    local before = {}
+    for path, data in pairs(old) do before[path] = data end
+    local function oldTreeUnchanged()
+        for path, data in pairs(old) do if before[path] ~= data then return false end end
+        for path in pairs(before) do if old[path] == nil then return false end end
+        return true
+    end
     local function privateCount()
         local count = 0
         for _ in pairs(private) do count = count + 1 end
         return count
     end
-    local beforeExamples = privateCount()
+    local function boardInfoFor(player)
+        sentCommands = {}
+        NBServer.onClientCommand(MODULE, "register", player, { lang = "EN" })
+        for _, sent in ipairs(sentCommands) do
+            if sent.command == "boardInfo" then return sent.payload end
+        end
+    end
+    fsWorking = false
+    local beforeCount = privateCount()
+    NBServer.onServerStarted()
+    check(serverState.started and serverState.sid == old[sid] and serverState.languageCaches.EN.byId[id].title == "OLD"
+        and #serverState.imageQueue == 1 and privateCount() == beforeCount,
+        "搬不動時照常發布舊公告、舊圖與舊 SID，不寫檔")
+    local info = boardInfoFor(makePlayer("moveadmin", "admin"))
+    check(info and info.pending == true and info.old == true and info.kept == 0, "還沒搬完要告訴管理員")
     sentCommands = {}
+    fsWorking = true
     NBServer.onClientCommand(MODULE, "examples", makePlayer("legacyadmin", "admin"), { lang = "EN" })
-    check(#sentCommands == 1 and sentCommands[1].payload.kind == "failed" and privateCount() == beforeExamples
-        and serverState.started, "舊樹唯讀期拒絕重建範例，不寫私根也不停發")
-    sentCommands = {}
-    NBServer.onClientCommand(MODULE, "register", makePlayer("alice"), { lang = "EN" })
-    check(serverState.jobs.alice ~= nil, "衝突前已有投遞中的文字")
-    serverState.imageDirty = true
-    local beforeVersion = serverState.version
+    check(#sentCommands == 1 and sentCommands[1].payload.kind == "failed" and privateCount() == beforeCount
+        and serverState.started, "還沒搬完時不能重建範例，也不停發")
     private[news] = "# NEW"
     env.nowMs = env.nowMs + 3600000
     serverState.lastMaintenanceMs = env.nowMs
     NBServer.onTickEvenPaused()
-    NBServer.onTickEvenPaused()
-    check(not serverState.started and serverState.version == beforeVersion and #sentCommands == 0
-        and serverState.imageDirty, "輪詢發現混根當 tick 停發，後續也不結算半份清單")
-    check(private[mode] == "conflict\n", "未確認兩根不能發布")
+    check(serverState.started and serverState.languageCaches.EN.byId[id].title == "NEW",
+        "還沒搬完時服主放進新資料夾的公告在下一輪發布，不停發")
+    old["NoticeBoard/images/Logo.png"], private[png] = "OLD-CASE", "NEW"
+    NBServer.scanImages(true)
+    check(#serverState.imageQueue == 1 and serverState.imageQueue[1] == "logo.png",
+        "還沒搬完時同名圖用新資料夾的，不論舊檔大小寫排在前面")
+    private["NoticeBoard/images/a01.png"] = "NEW"
+    NBServer.scanImages(true)
+    check(#serverState.imageQueue == 2 and serverState.imageQueue[1] == "a01.png" and serverState.imageQueue[2] == "logo.png",
+        "換成新資料夾的圖之後仍照檔名排序：張數上限與輪替探測都靠它")
+    old["NoticeBoard/images/Logo.png"], private[png], private["NoticeBoard/images/a01.png"] = nil, nil, nil
+    private[mode] = "conflict\n"
+    readerFails[mode] = true
+    beforeCount = privateCount()
     NBServer.onServerStarted()
-    check(not serverState.started, "混根未解決時重開仍需封鎖")
-    for _, level in ipairs({ "admin", "None" }) do
-        sentCommands = {}
-        NBServer.onClientCommand(MODULE, "examples", makePlayer("test" .. level, level), { lang = "EN" })
-        check(#sentCommands == 1 and sentCommands[1].payload.kind == (level == "admin" and "failed" or "forbidden")
-            and not private["NoticeBoard/README.txt"], "混根拒絕重建也要依權限回覆且不寫檔")
-    end
-    local png = "NoticeBoard/images/logo.png"
-    old[png], private[news], private[mode] = "OLD", nil, nil
-    createAtOpen = news
-    NBServer.onServerStarted()
-    check(not serverState.started and NBStorage.board == "blocked", "啟動掃描途中發現新樹不可開始投遞")
-    createAtOpen, private[news] = nil, nil
-    NBServer.onServerStarted()
+    readerFails[mode] = nil
+    info = boardInfoFor(makePlayer("moveadmin", "admin"))
+    check(serverState.started and info and info.pending == false and info.old == false,
+        "讀不到 storage.ini 時不對管理員宣稱搬完了")
     sentCommands = {}
-    NBServer.onClientCommand(MODULE, "register", makePlayer("bob"), { lang = "EN" })
-    check(serverState.started and serverState.jobs.bob and #serverState.imageQueue == 1, "圖文皆已排隊")
-    serverState.lastMaintenanceMs, serverState.imageDirty = env.nowMs, true
-    createAtOpen = png
-    NBServer.onTickEvenPaused()
-    check(not serverState.started and #sentCommands == 0 and serverState.imageDirty,
-        "非輪詢 tick 開啟圖片途中混根不可發送任何工作")
-    createAtOpen, private[news], private[png] = nil, "# NEW", "NEW"
-    local readme = "NoticeBoard/images/00_README.txt"
-    old[readme] = "archived"
-    private[mode] = "private\nconflict\n"
+    serverState.examplesCooldownAt = {}
+    NBServer.onClientCommand(MODULE, "examples", makePlayer("legacyadmin", "admin"), { lang = "EN" })
+    check(#sentCommands == 1 and sentCommands[1].payload.kind == "failed" and privateCount() == beforeCount
+        and private[news] == "# NEW", "讀不到 storage.ini 的這次開服，重建範例也不能寫檔")
     NBServer.onServerStarted()
-    check(not serverState.started, "切換標記夾帶第二個值不可啟用")
+    check(serverState.started and private[mode] == "private\n" and private[news] == "# NEW" and private[png] == "OLD"
+        and private[sid] == old[sid] and private[categories] == old[categories] and oldTreeUnchanged()
+        and logContains("notices moved from Lua/NoticeBoard: copied=2 kept-new=1"),
+        "上一版標成 conflict 的伺服器自己恢復：缺的補齊、新的不動、舊資料夾不變")
+    info = boardInfoFor(makePlayer("moveadmin", "admin"))
+    check(info and info.pending == false and info.old == true and info.kept == 1, "搬完要告訴管理員幾個檔兩邊都有")
+    check(boardInfoFor(makePlayer("alice")) == nil, "一般玩家收不到資料夾資訊")
+    env.serverCommandFails = true
+    local sendOk = pcall(NBServer.onClientCommand, MODULE, "register", makePlayer("failadmin", "admin"), { lang = "EN" })
+    env.serverCommandFails = false
+    check(sendOk and serverState.registrations.failadmin == "EN", "資料夾資訊送不出去時仍完成註冊")
+    old[readme], private[news], private[png], private[categories] = "archived", "# NEW", "NEW", nil
     private[mode] = "\239\187\191  private  \n\n"
     NBServer.onServerStarted()
     check(serverState.started and private[readme] == readmeWritten and old[readme] == "archived"
@@ -7192,7 +7243,10 @@ end)()
     check(not serverState.imageJob and not serverState.imageEntries["logo.png"], "刪掉編碼中的圖不能讀回舊圖")
     check(not serverState.languageCaches.EN.byId[id] and #NBReader.scanCategories().keys == 0,
         "刪除後聯集不可復活舊文與分類")
-    for _, bad in ipairs({ "", "bad", old[sid] .. "\nextra" }) do
+    private[sid] = ""
+    NBServer.onServerStarted()
+    check(private[sid] == old[sid] and serverState.sid == old[sid], "空的 SID 檔由舊資料夾補回，已讀不重來")
+    for _, bad in ipairs({ "bad", old[sid] .. "\nextra" }) do
         private[sid] = bad
         NBServer.onServerStarted()
         check(serverState.started and private[sid] == bad and serverState.sid ~= old[sid],
@@ -7223,14 +7277,14 @@ end)()
     check(not NBClient.isUnread(id), "SP 重開讀回已讀，不需重新點選")
     reopen("# Two")
     check(NBClient.isUnread(id), "SP 內容變更應重新未讀")
-    -- 兩根都空的全新 42.23 服：切換標記寫不進去就不能開始投遞；寫得進去才建範例。
+    -- 兩根都空的全新 42.23 服：寫不進去時不建範例，下次開服寫得進去才建。
     for key in pairs(private) do private[key] = nil end
     for key in pairs(old) do old[key] = nil end
     env.isServer = true
     fsWorking = false
     NBServer.onServerStarted()
-    check(not serverState.started and NBStorage.board == "blocked" and next(private) == nil,
-        "新裝寫不進 storage.ini 時封鎖且不建範例")
+    check(serverState.started and NBStorage.board == "merged" and next(private) == nil,
+        "新裝寫不進檔案時照常開服，不建範例")
     fsWorking = true
     NBServer.onServerStarted()
     check(serverState.started and private[mode] == "private\n" and private["NoticeBoard/EN/10_welcome.txt"] ~= nil,

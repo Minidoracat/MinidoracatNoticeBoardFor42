@@ -1,4 +1,5 @@
 -- NBAdmin: the server admin window (opened by the toolbar "Server admin" button in NBPanel, admins in MP only).
+--   Notice folder:  where to edit the notices, and what became of the pre-42.23 folder (NBClient.getBoardInfo)
 --   Notice updates: poll interval hint, Reload, the last result line (NBAdmin.onStatus)
 --   Example files:  language dropdown and the danger "Rebuild examples" button behind a confirm dialog that
 --                   lists every file the server will overwrite (NBCore.examplePackFiles, the list the server writes)
@@ -12,6 +13,9 @@
 if not NBCore then
     require "NoticeBoard/NBCore"
 end
+if not NBReader then
+    require "NoticeBoard/NBReader"
+end
 if not (MinidoracatUI and MinidoracatUI.v1) then
     pcall(require, "MinidoracatUI/V1")
 end
@@ -19,6 +23,10 @@ end
 NBAdmin = NBAdmin or {}
 
 local Core = NBCore
+-- the server admin's folder, not this client's: always "/" (relative to the server's data folder)
+local FOLDER = string.gsub(NBStorage.prefix(false) .. NBReader.NOTICE_ROOT, "\\", "/") .. "/"
+local OLD_FOLDER = "Lua/" .. NBReader.NOTICE_ROOT .. "/"
+local KEPT_LIST = "_upgrade/both-folders.txt" -- written by NBMigrate
 
 local PAD = 12
 local GAP = 8
@@ -68,6 +76,28 @@ local function defaultExampleLang()
     return "EN"
 end
 
+local function folderNotes(UI, width, font)
+    local info = NBClient.getBoardInfo()
+    if not info then
+        return {}
+    end
+    if info.pending then
+        return UI.Text.wrap(getText("IGUI_MinidoracatNB_AdminFolderPending", OLD_FOLDER), width, font)
+    end
+    if not info.old then
+        return {}
+    end
+    local lines = UI.Text.wrap(getText("IGUI_MinidoracatNB_AdminFolderOld", OLD_FOLDER), width, font)
+    if info.kept > 0 then
+        local kept = UI.Text.wrap(getText("IGUI_MinidoracatNB_AdminFolderKept", tostring(info.kept), KEPT_LIST),
+            width, font)
+        for i = 1, #kept do
+            lines[#lines + 1] = kept[i]
+        end
+    end
+    return lines
+end
+
 local function placeControl(control, y)
     control:setX(PAD)
     control:setY(y)
@@ -77,6 +107,14 @@ end
 local function layout(w)
     local fontH = w._fontH
     local y = w:contentTop() + PAD
+    w._rowFolder.x, w._rowFolder.y = PAD, y
+    y = y + fontH + 6
+    w._rowPath.x, w._rowPath.y = PAD, y
+    y = y + fontH
+    w._folderY = y
+    y = y + #w._folderLines * fontH + GAP
+    w._folderDividerY = y
+    y = y + GAP
     w._rowUpdates.x, w._rowUpdates.y = PAD, y
     y = y + fontH + 6
     w._pollY = y
@@ -222,10 +260,12 @@ function Body:prerender()
         local color = row.muted and c.textMuted or c.text
         self:drawText(row.text, row.x, row.y - top, color.r, color.g, color.b, color.a, font)
     end
+    local b = c.border
+    drawLines(self, w._folderLines, w._folderY - top, c.text, font, fontH, PAD)
+    self:drawRect(PAD, w._folderDividerY - top, w.width - PAD * 2, 1, b.a, b.r, b.g, b.b)
     drawLines(self, w._pollLines, w._pollY - top, c.text, font, fontH, PAD)
     drawLines(self, w._statusLines, w._statusY - top, c.textMuted, font, fontH, PAD)
     if w.btnExamples then
-        local b = c.border
         self:drawRect(PAD, w._dividerY - top, w.width - PAD * 2, 1, b.a, b.r, b.g, b.b)
         local warn = c.warning or c.errorText
         local textX = PAD
@@ -242,11 +282,13 @@ local function create(UI, panel)
     local canRebuild = UI.CAPABILITIES.dialog == true and UI.Dialog ~= nil
     local rowLang = { text = getText("IGUI_MinidoracatNB_AdminExamplesLang"), x = 0, y = 0 }
     local title = getText("IGUI_MinidoracatNB_Admin")
+    local folderTitle = getText("IGUI_MinidoracatNB_AdminFolder")
     local btnReload = UI.Button.new({ title = getText("IGUI_MinidoracatNB_Reload"), icon = "reload", theme = theme,
         onClick = onReload })
     local ddLang, btnExamples = nil, nil
     -- width follows the title and the auto-width buttons too (long translations, big fonts)
-    local width = math.max(MIN_WIDTH, titleWidth(font, title), PAD * 2 + btnReload.width)
+    local width = math.max(MIN_WIDTH, titleWidth(font, title), PAD * 2 + btnReload.width,
+        PAD * 2 + measure(font, folderTitle), PAD * 2 + measure(font, FOLDER))
     if canRebuild then
         local options = {}
         for i = 1, #EXAMPLE_LANGS do
@@ -267,13 +309,16 @@ local function create(UI, panel)
     w.setVisible = setVisibleHook
     w._panel = panel
     local inner = width - PAD * 2
+    w._rowFolder = { text = folderTitle, x = 0, y = 0, muted = true }
+    w._rowPath = { text = FOLDER, x = 0, y = 0 }
+    w._folderLines = folderNotes(UI, inner, font)
     w._rowUpdates = { text = getText("IGUI_MinidoracatNB_AdminUpdates"), x = 0, y = 0, muted = true }
     w._rowExamples = { text = getText("IGUI_MinidoracatNB_AdminExamples"), x = 0, y = 0, muted = true }
     w._rowLang = rowLang
-    w._rows = { w._rowUpdates }
+    w._rows = { w._rowFolder, w._rowPath, w._rowUpdates }
     w._pollLines = UI.Text.wrap(getText("IGUI_MinidoracatNB_AdminPollHint", tostring(pollSeconds())), inner, font)
     w._statusLines = {}
-    w._pollY, w._statusY, w._dividerY, w._warnY = 0, 0, 0, 0
+    w._folderY, w._folderDividerY, w._pollY, w._statusY, w._dividerY, w._warnY = 0, 0, 0, 0, 0, 0
     w.onEscape = onEscapeWindow
 
     local body = ISPanel.new(Body, 0, w:contentTop(), width, 200) -- under the title bar: dragging stays the window's

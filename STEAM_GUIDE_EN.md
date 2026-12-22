@@ -23,9 +23,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 Use the server's Zomboid data directory (or -cachedir). For co-op or singleplayer, use the host's directory. Editing notices needs no Workshop update.
 [list]
 [*] [b]Notice folder[/b]: mod_storage/minidoracatnoticeboardfor42/NoticeBoard/
-[*] [b]Old 42.22 folder[/b]: Lua/NoticeBoard/. A legacy-only board remains readable but Rebuild examples is disabled.
+[*] [b]Old 42.22 folder[/b]: Lua/NoticeBoard/. Once it has been copied it is no longer read, so changes there have no effect.
 [/list]
-[b]Upgrading[/b]: Stop the server and back up both folders. Merge and verify all notices, categories, images and serverid.txt in the new folder. Keep the host's latest preferences and read history. Archive the old board outside both roots. Finally put just one line, private, in storage.ini in the new folder and restart. Two unconfirmed boards pause publication. Keep storage.ini so deleted notices stay deleted.
+[b]Upgrading[/b]: nothing to move by hand. When the server starts, notices, images and categories missing from the new folder are copied over. The old folder is never changed.
+[list]
+[*] [b]Files in both folders[/b]: the new folder's copy is used. Their names are in _upgrade/both-folders.txt in the new folder; to use an old one, copy it over.
+[*] [b]Unfinished copies don't stop notices[/b]: if the disk is full, for example, the next start continues. The server log says why.
+[*] [b]Which folder to edit[/b]: admins can check the top of the Server admin window.
+[*] [b]Keep storage.ini[/b]: without it, the next start copies the old notices again.
+[/list]
 [h3]Language folders[/h3]
 {{img:folders.gif}}
 [i]Inside NoticeBoard: one folder per language, with category folders and notice files in it.[/i]

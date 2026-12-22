@@ -4,6 +4,7 @@
 
   5c. Kahlua 截斷式 %      — 含減法的括號被除數要補 +除數；OP_MOD 向 0 截斷，ring 繞回索引在遊戲內變 nil，標準 Lua 測試攔不住
  13. Lua 單元測試          — scripts/test_mdparser.lua（MDParser 純模組）、
+                           scripts/test_migrate.lua（舊公告搬移的每個中斷點）、
                            scripts/test_nbpanel.lua（載入原版 ISRichTextPanel + NBPanel
                            實跑預檢）與 scripts/test_nbwindows.lua（設定窗、管理窗與重建範例
                            確認框；確認框列出的檔案與 server 寫的同一份清單）。需要 PATH 有 lua；
@@ -153,7 +154,8 @@ fail("Kahlua 截斷式 %（含減法的被除數要補 +除數 或註記 kahlua-
 # 下一個人不會跑到。test_nbpanel 依賴本機 PZ 安裝、找不到時自己以退出碼 0 跳過，
 # 所以這裡認輸出開頭的 SKIP 字樣，把「沒跑」列成 SKIP 而不是 PASS。
 lua_bin = shutil.which("lua")
-LUA_TESTS = [t for t in ("scripts/test_mdparser.lua", "scripts/test_nbpanel.lua", "scripts/test_nbwindows.lua")
+LUA_TESTS = [t for t in ("scripts/test_mdparser.lua", "scripts/test_migrate.lua", "scripts/test_nbpanel.lua",
+                         "scripts/test_nbwindows.lua")
              if os.path.isfile(os.path.join(REPO, t))]
 if not lua_bin:
     skip("Lua 單元測試", "PATH 沒有 lua")

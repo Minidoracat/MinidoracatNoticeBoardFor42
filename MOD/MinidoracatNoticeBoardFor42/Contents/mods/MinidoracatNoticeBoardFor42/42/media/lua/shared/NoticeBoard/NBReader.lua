@@ -191,7 +191,7 @@ local function listLanguageFileNames(language, category)
         local directory = categoryDirectory(language, category)
         local files = Storage.list(directory)
         if not files then error("notice listing unavailable") end
-        local aliases = Storage.board == "private" and {} or nil
+        local aliases = {}
         for index = 0, files:size() - 1 do
             local name = files:get(index)
             if isNoticeFile(name) and Storage.listed(directory, name, aliases) then
@@ -729,12 +729,20 @@ function NBReader.scanLanguage(language, previous, categories)
         issues = {},
     }
 
-    scanDirectory(result, language, "", previous, previousById)
     local keys = categoryScanKeysOf(categories)
-    local index
-    for index = 1, #keys do
-        scanDirectory(result, language, keys[index], previous, previousById)
-    end
+    -- 還沒搬完時先掃新位置再掃舊位置：同一則公告先到先贏，舊的不能壓過服主已換分類的新版。
+    local passes = Storage.board == "merged" and { "new", "old" } or { false }
+    local ok, scanError = pcall(function()
+        for pass = 1, #passes do
+            Storage.pass = passes[pass]
+            scanDirectory(result, language, "", previous, previousById)
+            for index = 1, #keys do
+                scanDirectory(result, language, keys[index], previous, previousById)
+            end
+        end
+    end)
+    Storage.pass = nil -- 中途出錯也要歸零，否則下一次讀檔只看得到一邊
+    if not ok then error(scanError) end
 
     Core.sortSafe(result.files, entryLess)
     return result

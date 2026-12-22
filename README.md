@@ -29,7 +29,7 @@ Project Zomboid Build 42 MOD。
 
 上面的圖就是上 Steam 的那批 JPG（`docs/screenshots/steam/{zh,en}/`，每張 ≤280KB）；作品頁放哪幾張、排第幾寫在 `docs/screenshots/steam/previews.txt`。
 
-需要 PZ 42.23.0 以上。公告與玩家本機資料在各自資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`；42.22 時期的舊資料在 `Lua/NoticeBoard/`。升級前先看 [服主管理指南](docs/ADMIN_GUIDE.md)，備份兩個目錄、整份核對後再切換。
+需要 PZ 42.23.0 以上。公告與玩家本機資料在各自資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`；42.22 時期的舊公告在 `Lua/NoticeBoard/`，開服時會自動複製到新目錄，舊目錄不會被改動。規則見 [服主管理指南](docs/ADMIN_GUIDE.md) 的「升級與復原」。
 
 ## 功能
 

@@ -192,10 +192,17 @@ local function loadReadState()
         if not reader then return end
 
         -- 舊 writer 清掉最後一則已讀時會留下空檔；新格式用首尾兩行區別空集合與截斷。
-        local line = Storage.line(reader:readLine())
+        local line = Storage.firstLine(reader)
         if line == nil and Storage.present(READ_STATE_FILE, false)
             and Storage.present(READ_STATE_FILE, true) then
-            error("empty private read state masks legacy history; back up and restore before retrying")
+            -- 新位置的空檔沒有紀錄可丟，卻會遮住舊檔：移開後改讀舊檔。
+            reader:close()
+            reader = nil
+            getModStorage():delete(READ_STATE_FILE)
+            if Storage.present(READ_STATE_FILE, false) then error("cannot remove empty read state") end
+            reader = Storage.reader(READ_STATE_FILE)
+            if not reader then return end
+            line = Storage.firstLine(reader)
         end
         local framed = line == "#NB1"
         if framed then line = Storage.line(reader:readLine()) end
@@ -411,7 +418,7 @@ local function writeSettings()
     local ok, writeError = pcall(function()
         writer = Storage.writer(SETTINGS_FILE)
         if not writer then
-            error("getFileWriter returned nil")
+            error("storage writer returned nil")
         end
         writer:write("#NB1\nlang=" .. preference .. "\n")
         -- 沒設過就不寫這一行：「檔案裡有 sidebar=」本身就是「玩家按過收合鈕」的證據。
@@ -1398,6 +1405,23 @@ local function receiveExamplesResult(args)
     })
 end
 
+-- 管理視窗用：公告檔放哪裡、有沒有搬完（server 只送給 admin）。形狀不對就當沒收到。
+local function receiveBoardInfo(args)
+    if type(args) ~= "table" then
+        return
+    end
+    local pending, old, kept = rawget(args, "pending"), rawget(args, "old"), rawget(args, "kept")
+    if type(pending) ~= "boolean" or type(old) ~= "boolean" or type(kept) ~= "number"
+        or not (kept >= 0 and kept < 1000000) then
+        return
+    end
+    NBClient.state.boardInfo = { pending = pending, old = old, kept = math.floor(kept) }
+end
+
+function NBClient.getBoardInfo()
+    return NBClient.state.boardInfo
+end
+
 if not NBClient._eventsInstalled then
     LuaEventManager.AddEvent(NBClient.CONTENT_READY_EVENT)
     LuaEventManager.AddEvent(NBClient.UNREAD_CHANGED_EVENT)
@@ -1409,10 +1433,14 @@ if not NBClient._eventsInstalled then
     -- 一條它既不產生也不使用的命令。module 與 command 都在這裡過濾，
     -- 其他 MOD 的 OnServerCommand 一律不進來。
     Events.OnServerCommand.Add(function(module, command, args)
-        if module ~= Reader.MODULE or command ~= "examplesResult" then
+        if module ~= Reader.MODULE then
             return
         end
-        receiveExamplesResult(args)
+        if command == "examplesResult" then
+            receiveExamplesResult(args)
+        elseif command == "boardInfo" then
+            receiveBoardInfo(args)
+        end
     end)
 
     local loaded, readError = loadReadState()

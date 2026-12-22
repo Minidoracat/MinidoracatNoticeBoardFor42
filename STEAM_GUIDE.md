@@ -23,9 +23,15 @@ https://steamcommunity.com/sharedfiles/filedetails/?id=3789836823
 公告放在主機的 Zomboid 資料夾（指定 -cachedir 時用該目錄），合作與單人用開房玩家本機的資料夾。改公告不必更新 MOD。
 [list]
 [*] [b]公告目錄[/b]：mod_storage/minidoracatnoticeboardfor42/NoticeBoard/
-[*] [b]42.22 時期的舊目錄[/b]：Lua/NoticeBoard/。只有舊公告時仍讀舊目錄，不能重建範例。
+[*] [b]42.22 時期的舊目錄[/b]：Lua/NoticeBoard/。搬完後就不再讀取，改那裡沒有作用。
 [/list]
-[b]升級舊服[/b]：停服備份兩個目錄，在新目錄合併並逐檔核對公告、分類、圖片和 serverid.txt，保留主機最新的設定和已讀。把舊公告移至兩個目錄以外，最後在新目錄的 storage.ini 只寫一行 private，再開服。兩邊都有公告卻未確認切換時會暫停發布；切換後刪文不會讀回舊版。不要刪 storage.ini。
+[b]升級舊服[/b]：不用手動搬。開服時會把新目錄缺的公告、圖片和分類自動複製過來，舊目錄不會被改動。
+[list]
+[*] [b]兩邊都有的檔[/b]：用新目錄那份。檔名列在新目錄的 _upgrade/both-folders.txt；想改用舊的，複製過去蓋掉即可。
+[*] [b]沒搬完也照常發布[/b]：例如磁碟滿了，下次開服會接著搬。原因寫在伺服器紀錄。
+[*] [b]現在該改哪個資料夾[/b]：管理員可看「伺服器管理」視窗最上面。
+[*] [b]不要刪 storage.ini[/b]：刪掉的話，下次開服會把舊公告再補一次。
+[/list]
 [h3]語系資料夾[/h3]
 {{img:folders.gif}}
 [i]NoticeBoard 裡面：一個語系一個資料夾，再放分類資料夾和公告檔。[/i]

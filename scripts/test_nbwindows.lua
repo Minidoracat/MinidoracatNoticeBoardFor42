@@ -36,6 +36,7 @@ local NBCore = require "NoticeBoard/NBCore"
 _G.NBCore = NBCore
 _G.getFileSeparator = function() return "/" end
 _G.NBStorage = require "NoticeBoard/NBStorage"
+_G.NBReader = { NOTICE_ROOT = "NoticeBoard" }
 
 -- ---------- 引擎 stub ----------
 local nowMs = 5000000
@@ -216,7 +217,9 @@ local muteReason = nil
 NBToast = { show = function(text) toasts[#toasts + 1] = text end }
 NBFloatButton = { onOptionsApplied = function() calls.applied = calls.applied + 1 end }
 local voicePref = "auto"
+local boardInfo = nil
 NBClient = {
+    getBoardInfo = function() return boardInfo end,
     getVoiceLanguagePreference = function() return voicePref end,
     setVoiceLanguagePreference = function(code) voicePref = code; return true end,
 }
@@ -495,6 +498,34 @@ do
     local w = added[#added]
     check(NBAdmin.isOpen() and w.btnReload and w.btnExamples, "toggle 開出管理視窗")
     check(hasLine(w._pollLines, "IGUI_MinidoracatNB_AdminPollHint|10"), "輪詢說明用夾限後的秒數")
+
+    -- 最上面寫現在要改哪個資料夾；下面的說明依 server 送來的狀態
+    local folder = "mod_storage/minidoracatnoticeboardfor42/NoticeBoard/"
+    local function folderText(info)
+        NBAdmin.close()
+        boardInfo = info
+        NBAdmin.toggle(panel, nil)
+        w = added[#added]
+        frame(w)
+        local drawn, wide = {}, 0
+        for _, t in ipairs(w.body.texts) do
+            drawn[#drawn + 1] = t.text
+            wide = math.max(wide, t.x + #t.text * 8)
+        end
+        check(hasLine(drawn, folder), "寫出新資料夾的路徑")
+        check(wide <= w.width - 12, "資料夾說明不超出視窗")
+        check(w._folderY + #w._folderLines * 12 < w._rowUpdates.y, "資料夾說明不壓到下一區")
+        return (table.concat(w._folderLines, ""):gsub(" ", "")) -- 假鍵名沒有空白，換行會切在字中間
+    end
+    checkEqual(folderText(nil), "", "還沒收到 server 資訊時只寫路徑")
+    checkEqual(folderText({ pending = false, old = false, kept = 0 }), "", "沒有舊資料夾時只寫路徑")
+    checkEqual(folderText({ pending = true, old = true, kept = 2 }),
+        "IGUI_MinidoracatNB_AdminFolderPending|Lua/NoticeBoard/", "還沒搬完只寫這件事")
+    checkEqual(folderText({ pending = false, old = true, kept = 0 }),
+        "IGUI_MinidoracatNB_AdminFolderOld|Lua/NoticeBoard/", "搬完寫舊資料夾不再讀取")
+    local both = folderText({ pending = false, old = true, kept = 2 })
+    check(both:find("AdminFolderOld", 1, true) and both:find("AdminFolderKept|2|_upgrade/both-folders.txt", 1, true),
+        "兩邊都有的檔要寫幾個、清單在哪")
     checkEqual(w.ddLang:getSelected(), "EN", "遊戲語系 EN 時預設 EN")
 
     w.btnReload:forceClick()

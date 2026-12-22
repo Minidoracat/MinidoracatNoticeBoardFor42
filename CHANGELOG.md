@@ -4,6 +4,21 @@
 
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循 `{PZ版本}-{主版本}.{次版本}.{修訂}` 格式。
 
+## [Unreleased]
+
+### 新增
+
+- **伺服器管理視窗寫出現在要改哪個資料夾**：管理員打開就看得到公告檔放在哪裡、舊資料夾還有沒有在讀。
+
+### 修正
+
+- **從 42.22 升級的舊公告會自動搬到新資料夾**：服主不用再手動搬，開服就會補上缺的公告、圖片和分類，舊資料夾不會被改動。
+    - 兩邊都有的檔用新資料夾那份。
+    - 沒搬完也照常發布公告，下次開服接著搬。
+- **上一版更新後公告停住的伺服器會自己恢復**：伺服器更新後重開即可，新舊資料夾都有公告時不再停止更新。
+
+> 技術要點：新目錄沒有 `storage.ini`、或內容不是 `private` 時，開服先把 `Lua/NoticeBoard/` 裡新目錄缺的檔逐檔複製到 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`（公告、`images/`、`categories.txt`、`serverid.txt`），全部寫完並核對大小後才寫 `private`。有內容的新檔一律不動；兩邊都有的檔名記在 `_upgrade/both-folders.txt`。複製前先把整份內容寫進 `_upgrade/copying.bin`；中斷後拿它比對，內容確實是開頭一段的才當成半份檔，另存 `_upgrade/<數字>.bak` 後重做。沒搬完是 `mode=merged`：新檔優先、缺的讀舊檔；搬過一部分（或標著 `conflict`）而舊目錄不見時不會寫 `private`。已是 `private` 的伺服器不重搬。玩家的 `readstate.ini` 新檔是空的時改讀舊檔。
+
 ## [42.23.0-0.12.1] - 2026-12-15
 
 ### 變更

@@ -302,14 +302,9 @@ local function fileSize(relativePath, marker)
     return math.floor(size)
 end
 
--- 截成 0 bytes：getFileOutput 走 new FileOutputStream（LuaManager.java:5818-5837）會截斷檔案，
--- 開了立刻關就等於清空。
---
--- **「拿到 writer」不等於截斷成功，所以結果一定要讀回來確認。** 開檔失敗時 getFileOutput
--- 不回 nil，它回的是 DataOutputStream(上一個成功開啟的 static outStream)
--- （LuaManager.java:5833-5840）——那個殼 close() 得掉，檔案卻原封不動。只看回傳值的話
--- 這個函式永遠回 true，失敗的 log 是死程式碼，而呼叫端（evictStem 的帳）會以為空間收回來了。
--- 觸發條件不罕見：%USERPROFILE%\Zomboid 落在 OneDrive 同步範圍、防毒即時掃描、
+-- 截成 0 bytes：dataOutput 走 new FileOutputStream（ModStorage.java:128-138）會截斷檔案，
+-- 開了立刻關就等於清空。結果一定要讀回大小確認，否則呼叫端（evictStem 的帳）會以為空間收回來了。
+-- 開檔失敗不罕見：%USERPROFILE%\Zomboid 落在 OneDrive 同步範圍、防毒即時掃描、
 -- 或玩家拿看圖程式開著那個 png，都會讓 new FileOutputStream 吃到 sharing violation。
 local function truncateFile(relativePath)
     local writer = nil
@@ -423,7 +418,7 @@ local function writeMarker(hash)
     end)
     if not ok or writer == nil then
         logLine("image marker open failed hash=" .. hash
-            .. " error=" .. safeLogValue(ok and "getFileOutput returned nil" or openError))
+            .. " error=" .. safeLogValue(ok and "storage dataOutput returned nil" or openError))
         return false
     end
     -- 只有 8 個位元組，直接逐位元組寫，不必探測 writeBytes 是否可用。
@@ -720,10 +715,7 @@ end
 local function pumpLru(now)
     local state = NBImageCache.state
     local lru = state.lru
-    -- 寫入中的 job 握著一個跨 tick 的 DataOutputStream，而 getFileOutput 開檔失敗時
-    -- **不會**回 nil：它回的是 DataOutputStream(上一個成功開啟的 static outStream)
-    -- （LuaManager.java:5833-5840）。那個殼的 close() 會關掉寫到一半的圖檔。
-    -- 所以淘汰／舊格式回收一律等 job 結束再做——沒有 job 就沒有這個別名窗口。
+    -- 寫入中的 job 握著一個跨 tick 的輸出串流；淘汰與舊格式回收等它結束再做，不同時動快取目錄。
     if state.writeJob then
         return
     end
@@ -1085,8 +1077,7 @@ local function startWriteJob()
             end
         elseif entry and not rawget(state.ready, queued.hash) then
             -- 先讓完成標記失效再開圖檔：開檔就會把舊圖截成 0，若標記還留著上一輪的有效內容，
-            -- 這次寫失敗時磁碟上就是「半成品 + 有效標記」。順序也讓圖檔是最後開的串流
-            -- （getFileOutput 會覆寫 LuaManager 的 static outStream，LuaManager.java:5835）。
+            -- 這次寫失敗時磁碟上就是「半成品 + 有效標記」。
             local writer = nil
             local ok, openError = pcall(function()
                 if not truncateFile(markerRelativePath(queued.hash)) then
@@ -1097,7 +1088,7 @@ local function startWriteJob()
             if not ok or writer == nil then
                 state.attempts[queued.hash] = (rawget(state.attempts, queued.hash) or 0) + 1
                 logLine("image write open failed hash=" .. queued.hash
-                    .. " error=" .. safeLogValue(ok and "getFileOutput returned nil" or openError))
+                    .. " error=" .. safeLogValue(ok and "storage dataOutput returned nil" or openError))
             else
                 state.windowWritten = state.windowWritten + entry.b
                 state.writeJob = {

@@ -72,26 +72,23 @@ function Storage.validName(name)
         and not string.match(stem, "^COM[1-9]$") and not string.match(stem, "^LPT[1-9]$")
 end
 
--- server 在啟動時選定整棵管理樹。舊樹唯讀；若有人中途放入私檔，不可讀到遮蔽它的新內容。
+-- private：只認新位置。merged（還沒搬完）：新檔優先、缺的讀舊檔，和引擎的回退一致。
+-- pass（"new"／"old"）讓 NBReader.scanLanguage 在 merged 時把兩邊分開掃。
 function Storage.published(path)
     if Storage.board == "private" then return Storage.present(path, false) end
-    if Storage.board ~= "legacy" then return false end
-    if Storage.present(path, false) then
-        -- 掃描與編碼各有自己的 I/O 錯誤處理，不能讓它們把混根當成單一檔案讀不到。
-        Storage.board = "blocked"
-        error("board storage conflict")
-    end
-    return Storage.present(path, true)
+    if Storage.board ~= "merged" then return false end
+    if Storage.present(path, false) then return Storage.pass ~= "old" end
+    return Storage.pass ~= "new" and Storage.present(path, true)
 end
 
 -- 聯集先列私檔；只在拼法相撞時才以不同大小寫的目錄查找，不能從分隔符推斷磁碟行為。
 function Storage.listed(directory, name, aliases)
-    local key = aliases and string.lower(name)
-    if aliases and aliases[key] and Storage.present(string.lower(directory) .. SEP .. name, false) then
+    local key = string.lower(name)
+    if aliases[key] and Storage.present(string.lower(directory) .. SEP .. name, false) then
         return false
     end
     if not Storage.published(directory .. SEP .. name) then return false end
-    if aliases then aliases[key] = true end
+    aliases[key] = true
     return true
 end
 
