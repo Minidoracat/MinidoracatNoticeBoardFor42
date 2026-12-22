@@ -27,7 +27,7 @@ Project Zomboid Build 42 MOD。
 | ![Markdown headings and paragraphs](docs/screenshots/steam/en/05-markdown-headings-en.jpg) | ![Inline Markdown and notice images](docs/screenshots/steam/en/06-markdown-inline-and-images-en.jpg) |
 | ![PZ RichText markup and emoji limitations](docs/screenshots/steam/en/07-richtext-and-emoji-limitations-en.jpg) | |
 
-上面的圖就是上 Steam 的那批 JPG（`docs/screenshots/steam/{zh,en}/`，作品頁預覽圖與 Steam 指南共用，每張 ≤280KB），作品頁依英文→中文、檔名順序排列。
+上面的圖就是上 Steam 的那批 JPG（`docs/screenshots/steam/{zh,en}/`，每張 ≤280KB）；作品頁放哪幾張、排第幾寫在 `docs/screenshots/steam/previews.txt`。
 
 需要 PZ 42.23.0 以上。公告與玩家本機資料在各自資料目錄的 `mod_storage/minidoracatnoticeboardfor42/NoticeBoard/`；42.22 時期的舊資料在 `Lua/NoticeBoard/`。升級前先看 [服主管理指南](docs/ADMIN_GUIDE.md)，備份兩個目錄、整份核對後再切換。
 
