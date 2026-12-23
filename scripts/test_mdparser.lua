@@ -1496,7 +1496,10 @@ do
     local index
     for index = 1, #cases do
         local case = cases[index]
-        checkEqual(norm(MDParser.parse(case[2]).richText), case[3], "soft break：" .. case[1])
+        local richText = MDParser.parse(case[2]).richText
+        -- norm 會把漏出來的記號當空白收掉，要先查
+        check(string.find(richText, "[\n\r]") == nil, "soft break 記號漏進 RichText：" .. case[1])
+        checkEqual(norm(richText), case[3], "soft break：" .. case[1])
     end
 
     local multiline = MDParser.parse("[甲\n乙](https://a.b/c)\n![丙\n丁](no.png)")
