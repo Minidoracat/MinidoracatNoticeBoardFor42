@@ -135,7 +135,7 @@ local function runLength(text, position, character)
 end
 
 local function isBlankChar(character)
-    return character == "" or character == " " or character == "\t"
+    return character == "" or character == " " or character == "\t" or character == "\n"
 end
 
 -- UTF-8 續位元組（>=128）一律當成文字字元，否則 CJK 會被誤判成 emphasis 邊界。
@@ -601,18 +601,110 @@ local PADDED_KIND = {
     [3] = true, [4] = true, [KIND_LINK] = true, [KIND_AUTOLINK] = true,
 }
 
+-- 段落內的手動換行（soft break）先留記號，行內語法解析完才看得到畫面上相鄰的是哪兩個字：在原始
+-- markdown 就拿掉的話，`_甲_` 換行接 `_乙_` 會黏成 `_甲__乙_`，強調跟著壞掉。來源已逐行切開，
+-- 這兩個字元不可能是公告內容；它們也屬於 %s，原生 tag、autolink 照舊不會跨行成立。
+local SOFT_BREAK = "\n" -- 要留空白時是一般空白
+local SOFT_BREAK_PADDED = "\r" -- 貼著上色區，要留空白時是 NBSP
+
 -- 把普通文字段「貼著上色 token 那一側」的空白換成單一 NBSP；只動邊界，不動內部。
 local function padColoredEdges(plain, padLeft, padRight)
     if padRight then
         local kept = trimTrailing(plain)
         if kept ~= plain then
-            plain = kept .. MDParser.NBSP
+            local softBreak = string.sub(plain, string.len(kept) + 1) == SOFT_BREAK
+            plain = kept .. (softBreak and SOFT_BREAK_PADDED or MDParser.NBSP)
         end
     end
     if padLeft then
         plain = string.gsub(plain, "^[ \t]+", MDParser.NBSP)
+        plain = string.gsub(plain, "^\n", SOFT_BREAK_PADDED)
     end
     return plain
+end
+
+-- 只改顏色、字級或標連結範圍的 tag：兩側的字在畫面上直接相鄰。
+local INVISIBLE_TAG = {
+    TEXT = true, RGB = true, PUSHRGB = true, POPRGB = true, SIZE = true, NBLINK = true, NBLINKEND = true,
+}
+
+-- 2 = 中日文字與全形標點；1 = 中西文共用的標點，另一側是中日文字才算中日文；0 = 其他。
+-- 韓文（含相容字母 U+3130-318F、半形 U+FFA0-FFDC）靠空白分詞、全形英數算英數，都是 0。
+local function joinWeight(codePoint)
+    if (codePoint >= 0x2E80 and codePoint <= 0x312F and codePoint ~= 0x302E and codePoint ~= 0x302F)
+        or (codePoint >= 0x3190 and codePoint <= 0x31FF)
+        or (codePoint >= 0x3400 and codePoint <= 0x4DBF)
+        or (codePoint >= 0x4E00 and codePoint <= 0x9FFF)
+        or (codePoint >= 0xF900 and codePoint <= 0xFAFF)
+        or (codePoint >= 0xFE30 and codePoint <= 0xFE6F)
+        or (codePoint >= 0xFF01 and codePoint <= 0xFF0F)
+        or (codePoint >= 0xFF1A and codePoint <= 0xFF20)
+        or (codePoint >= 0xFF3B and codePoint <= 0xFF40)
+        or (codePoint >= 0xFF5B and codePoint <= 0xFF9F)
+        or (codePoint >= 0x20000 and codePoint <= 0x3FFFF) then
+        return 2
+    end
+    -- 中點、破折號、彎引號、刪節號
+    if codePoint == 0xB7 or codePoint == 0x2014 or codePoint == 0x2015
+        or codePoint == 0x2018 or codePoint == 0x2019 or codePoint == 0x201C or codePoint == 0x201D
+        or (codePoint >= 0x2025 and codePoint <= 0x2027) then
+        return 1
+    end
+    return 0
+end
+
+-- 決定每個 soft break 記號的去留：兩側看得到的字都是中日文就直接相接，其餘換成空白。
+-- 由左往右掃一趟，記號先放著，等右邊第一個看得到的字出現再一起決定。
+-- 只能用在轉義過的 RichText（`<` 一定是 tag）；literal 給還沒轉義的純文字，`<` 當一般字元。先消掉
+-- 換行再轉義的話，跨行的 `<IMAGE:..>` 會變成放行的原生 tag。
+local function resolveSoftBreaks(text, literal)
+    if string.find(text, "[\n\r]") == nil then
+        return text
+    end
+
+    local result = {}
+    local waiting = {}
+    local leftWeight = 0
+    local position = 1
+    local length = string.len(text)
+    local pattern = literal and "[\n\r]" or "[\n\r<]"
+    while position <= length do
+        local stop = string.find(text, pattern, position) or length + 1
+        local plain = string.sub(text, position, stop - 1)
+        result[#result + 1] = plain
+        -- tag 兩側的空白引擎會 trim 掉，不算看得到的字
+        local visible = trim(plain)
+        if visible ~= "" then
+            if #waiting > 0 then
+                if leftWeight + joinWeight(Core.edgeCodePoint(visible, false)) >= 3 then
+                    local index
+                    for index = 1, #waiting do
+                        result[waiting[index]] = ""
+                    end
+                end
+                waiting = {}
+            end
+            leftWeight = joinWeight(Core.edgeCodePoint(visible, true))
+        end
+
+        local mark = string.sub(text, stop, stop)
+        if mark == "<" then
+            local tag = string.sub(text, stop, string.find(text, ">", stop, true))
+            result[#result + 1] = tag
+            if not INVISIBLE_TAG[string.match(tag, "^<([A-Z0-9_]+)")] then
+                waiting = {}
+                leftWeight = 0
+            end
+            position = stop + string.len(tag)
+        else
+            if mark ~= "" then
+                result[#result + 1] = mark == SOFT_BREAK and " " or MDParser.NBSP
+                waiting[#waiting + 1] = #result
+            end
+            position = stop + 1
+        end
+    end
+    return table.concat(result)
 end
 
 local renderInline
@@ -678,13 +770,14 @@ renderInline = function(text, state, lineNumber)
         end
 
         if best == KIND_IMAGE then
-            local path, imageWidth, imageHeight =
-                splitImageSize(trim(plainText(cacheSecond[KIND_IMAGE])))
+            local target = string.gsub(cacheSecond[KIND_IMAGE], SOFT_BREAK, " ")
+            local path, imageWidth, imageHeight = splitImageSize(trim(plainText(target)))
             -- 路徑內含空白同樣不行：`<IMAGE:a b.png>` 會被 tokenizer 切成兩個 token，
             -- 前半有 < 沒 > 直接當字面文字印出。退回顯示原始 markdown，讓服主看得出打錯。
             -- path 為 nil 是 splitImageSize 判定的「寫壞的尺寸語法」，同一條政策。
             if path == nil or path == "" or string.find(path, "[<>%s]") then
-                result[#result + 1] = escapeText(string.sub(text, tokenStart, tokenStop))
+                result[#result + 1] = escapeText((string.gsub(
+                    string.sub(text, tokenStart, tokenStop), SOFT_BREAK, " ")))
             else
                 -- 這裡放的是**唯一佔位 token**，不是最終的 <IMAGE:路徑>：
                 -- 服主可以在同一份公告裡手寫一個與 markdown 圖片完全相同的 <IMAGE:路徑>，
@@ -703,7 +796,7 @@ renderInline = function(text, state, lineNumber)
                 local tag = "<NBIMG:" .. integerToString(imageIndex) .. ">"
                 result[#result + 1] = " " .. tag .. " "
                 state.images[imageIndex] = {
-                    alt = plainText(cacheFirst[KIND_IMAGE]),
+                    alt = resolveSoftBreaks(plainText(cacheFirst[KIND_IMAGE]), true),
                     path = path,
                     tag = tag,
                     line = lineNumber,
@@ -730,7 +823,7 @@ renderInline = function(text, state, lineNumber)
             -- 實機就是畫出一個 Â——踩過。正確寫法是單一 string.char(0xA0)。
             -- 反引號同時保留：字型萬一沒有 U+00A0 的 glyph（寬度 0、不畫），
             -- 至少還有形狀邊界，不會退回完全緊貼。
-            local codeText = cacheFirst[KIND_CODE]
+            local codeText = string.gsub(cacheFirst[KIND_CODE], SOFT_BREAK, " ")
             -- 內容前後都有空格且不是全空白時各剝一個：那是多重反引號的 delimiter 保護
             -- 空格（`` a`b ``），不屬於程式碼內容本身（CommonMark 同規則）。
             local length = string.len(codeText)
@@ -753,13 +846,13 @@ renderInline = function(text, state, lineNumber)
             -- 服主手寫的同名 tag 不在白名單、會被轉義成可見文字，不可能相撞（與 NBIMG 同理）。
             -- 顯示文字不再遞迴解析行內語法（`[**a**](u)` 原樣顯示星號），與舊行為一致。
             local display = trim(cacheFirst[best])
-            local url = cacheSecond[best]
+            local url = string.gsub(cacheSecond[best], SOFT_BREAK, " ")
             if display == "" then
                 display = url
             end
             local linkIndex = #state.links + 1
             state.links[linkIndex] = {
-                text = plainText(display),
+                text = resolveSoftBreaks(plainText(display), true),
                 url = plainText(url),
             }
             local serial = integerToString(linkIndex)
@@ -798,7 +891,7 @@ local function renderContentLine(content, prefix, state)
     if startsPadded and string.match(prefix, "[^%s>]%s+$") ~= nil then
         prefix = trimTrailing(prefix) .. MDParser.NBSP
     end
-    appendLogicalLine(state, prefix .. rendered)
+    appendLogicalLine(state, prefix .. resolveSoftBreaks(rendered, false))
 end
 
 -- ---------------------------------------------------------------------------
@@ -1065,7 +1158,7 @@ function MDParser.parse(markdown)
             return
         end
         if #pending.parts > 0 then
-            renderContentLine(table.concat(pending.parts, " "), pending.prefix, state)
+            renderContentLine(table.concat(pending.parts), pending.prefix, state)
         end
         pending = nil
     end
@@ -1083,9 +1176,20 @@ function MDParser.parse(markdown)
                 parts = {},
             }
         end
-        pending.parts[#pending.parts + 1] = text
+        local parts = pending.parts
+        if #parts > 0 then
+            -- 只有一般段落看兩側的字；清單與引言的續行、兩行都有 `|` 的表格列一律留空白
+            if kind == "paragraph" and not (string.find(text, "|", 1, true)
+                and string.find(parts[#parts], "|", 1, true)) then
+                parts[#parts + 1] = SOFT_BREAK
+                text = string.gsub(text, "^[ \t]+", "")
+            else
+                parts[#parts + 1] = " "
+            end
+        end
+        parts[#parts + 1] = text
         if hard then
-            renderContentLine(table.concat(pending.parts, " "), pending.prefix, state)
+            renderContentLine(table.concat(parts), pending.prefix, state)
             pending.parts = {}
             -- 續行保留當層 <INDENT:>，但不重印 bullet / 編號
             pending.prefix = pending.continuation

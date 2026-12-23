@@ -123,6 +123,12 @@ local function closeReader(reader)
     end
 end
 
+-- 記事本存的 BOM 會黏在第一行：分類宣告變成壞 key、公告標題認不出 `#`。
+local function readContentLine(reader, index)
+    if index == 1 then return Storage.firstLine(reader) end
+    return Storage.line(reader:readLine())
+end
+
 -- 讀整個檔的每一行。三種結果必須分得開：(lines, nil) 讀到了、(nil, nil) 檔案不存在、
 -- (nil, err) 讀檔失敗。maxUnits/maxLines 只給固定格式的小型控制檔使用，避免輪詢在主執行緒
 -- 一次配置無界內容；公告本文仍由既有 MAX_FILE_BYTES 契約在掃描階段判定。
@@ -138,7 +144,7 @@ local function readAllLines(path, maxUnits, maxLines)
         local lines = {}
         local units = 0
         while true do
-            local line = Storage.line(reader:readLine())
+            local line = readContentLine(reader, #lines + 1)
             if line == nil then
                 break
             end
@@ -158,7 +164,7 @@ local function readAllLines(path, maxUnits, maxLines)
             reader = Storage.reader(path)
             if not reader or not Storage.published(path) then error("notice source changed") end
             for i = 1, #lines do
-                if Storage.line(reader:readLine()) ~= lines[i] then error("notice source changed") end
+                if readContentLine(reader, i) ~= lines[i] then error("notice source changed") end
             end
             if Storage.line(reader:readLine()) ~= nil then error("notice source changed") end
             reader:close()

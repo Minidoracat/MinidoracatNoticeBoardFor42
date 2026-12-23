@@ -325,6 +325,18 @@ for _, text in ipairs({ "", "  \n", "conflict\nprivate\n", "privat" }) do
     boot("marker", "private")
     assert(NEW[N .. "CH/20_rules.txt"] == RULES and NEW[N .. "storage.ini"] == "private\n", "not moved: " .. text)
 end
+-- saved by Notepad: a BOM in front of the first category, and in front of a notice's title. Both folders
+-- still hold the files afterwards, so the reader also compares two openings of each.
+do
+    local BOM = "\239\187\191"
+    reset({ ["categories.txt"] = BOM .. "10_events|EN|Events\n", ["EN/10_events/10_party.txt"] = BOM .. "# Party\n" }, {})
+    boot("BOM", "private")
+    assert(NEW[N .. "EN/10_events/10_party.txt"] == BOM .. "# Party\n", "the first category was not moved")
+    assert(NBStorage.overlaps(N .. "categories.txt"), "both folders should hold categories.txt here")
+    local file = NBReader.scanLanguage("EN", nil, NBReader.scanCategories()).files[1]
+    assert(file and file.category == "10_events" and file.title == "Party", "the first category or its title is missing")
+    checks = checks + 1
+end
 -- only the server id is old; a cut while copying it must not leave half an id
 reset({ ["serverid.txt"] = sidOld .. "\n" }, { [N .. "EN/c.txt"] = "# c\n" }); boot("sid", "private")
 total = steps

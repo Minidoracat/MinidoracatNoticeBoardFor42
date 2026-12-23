@@ -199,6 +199,38 @@ local function nextUtf8CodePoint(text, index)
     return 1, b1, 1
 end
 
+-- 非空字串第一個（atEnd 時最後一個）字的 code point。兩種字串索引都認得，代理對算一個字。
+function NBCore.edgeCodePoint(text, atEnd)
+    local length = string.len(text)
+    local index = 1
+    if atEnd then
+        index = length
+    end
+    local unit = string.byte(text, index)
+    if STRINGS_USE_UTF8_BYTES then
+        if atEnd then
+            while index > 1 and length - index < 3 and isContinuationByte(string.byte(text, index)) do
+                index = index - 1
+            end
+            -- 測試環境的 NBSP 是落單的 0xA0，會被當成前一個中文字的續位元組：沒有剛好用完就不算
+            local width, codePoint = nextUtf8CodePoint(text, index)
+            if index + width - 1 ~= length then
+                return unit
+            end
+            return codePoint
+        end
+        local _, codePoint = nextUtf8CodePoint(text, index)
+        return codePoint
+    end
+    if unit >= 0xD800 and unit <= 0xDFFF and length > 1 then
+        if atEnd then
+            index = index - 1
+        end
+        return 0x10000 + (string.byte(text, index) - 0xD800) * 1024 + string.byte(text, index + 1) - 0xDC00
+    end
+    return unit
+end
+
 local function addDjb2Unit(hash, unit)
     return (hash * 33 + unit) % UINT32_MODULUS
 end

@@ -1426,14 +1426,107 @@ checkNoTextLost("\\*不是斜體\\* 與 \\# 不是標題", { "*不是斜體*", "
 -- 不會有任何可觀察差異——每個 \n 本來就已經變成一個 <LINE>。
 checkEqual(
     norm(MDParser.safeParse("第一行\n第二行\n\n第三行").richText),
-    "<TEXT> <INDENT:0> 第一行 第二行 <LINE> <LINE> <TEXT> <INDENT:0> 第三行",
-    "段落內的 soft break 必須合併成同一邏輯行"
+    "<TEXT> <INDENT:0> 第一行第二行 <LINE> <LINE> <TEXT> <INDENT:0> 第三行",
+    "段落內的 soft break 必須合併成同一邏輯行，中文之間不多空白"
 )
 checkEqual(
     norm(MDParser.safeParse("甲  \n乙\n丙\\\n丁").richText),
-    "<TEXT> <INDENT:0> 甲 <LINE> <TEXT> <INDENT:0> 乙 丙 <LINE> <TEXT> <INDENT:0> 丁",
+    "<TEXT> <INDENT:0> 甲 <LINE> <TEXT> <INDENT:0> 乙丙 <LINE> <TEXT> <INDENT:0> 丁",
     "行尾兩空格與行尾反斜線都必須強制換行"
 )
+
+-- soft break 兩側看得到的字都是中日文才直接相接，其餘照舊一個空白；韓文靠空白分詞，不能一起拿掉。
+do
+    local PLAIN = "<TEXT> <INDENT:0> "
+    local BOLD, LINK, POP = "<PUSHRGB:1,0.85,0.4> ", "<PUSHRGB:0.35,0.65,1> ", " <POPRGB>"
+    local cases = {
+        { "全形標點", "你好，\n世界。\n「再見」", PLAIN .. "你好，世界。「再見」" },
+        { "日文", "ひらがな\nカタカナ\n漢字", PLAIN .. "ひらがなカタカナ漢字" },
+        { "半形片假名", "ｶﾅ\nｶﾅ", PLAIN .. "ｶﾅｶﾅ" },
+        { "續行縮排", "甲\n  乙", PLAIN .. "甲乙" },
+        { "刪節號與破折號接中文", "等等……\n下一行——\n結束", PLAIN .. "等等……下一行——結束" },
+        { "兩側英文", "hello\nworld", PLAIN .. "hello world" },
+        { "左英右中", "PZ\n公告", PLAIN .. "PZ 公告" },
+        { "左中右數字", "人數\n32", PLAIN .. "人數 32" },
+        { "半形標點", "注意:\n公告", PLAIN .. "注意: 公告" },
+        { "韓文", "안녕\n하세요", PLAIN .. "안녕 하세요" },
+        { "韓文相容字母", "ㄱ\n漢", PLAIN .. "ㄱ 漢" },
+        { "中韓相鄰", "公告\n공지", PLAIN .. "公告 공지" },
+        { "逸出的符號", "甲\\*\n乙", PLAIN .. "甲* 乙" },
+        { "粗體接中文", "**甲**\n乙", PLAIN .. BOLD .. "甲" .. POP .. " 乙" },
+        { "中文接粗體", "甲\n**乙**", PLAIN .. "甲 " .. BOLD .. "乙" .. POP },
+        { "兩段粗體", "**甲**\n**乙**", PLAIN .. BOLD .. "甲" .. POP .. " " .. BOLD .. "乙" .. POP },
+        { "粗體內換行", "**甲\n乙**", PLAIN .. BOLD .. "甲乙" .. POP },
+        { "底線斜體接中文", "_甲_\n乙", PLAIN .. "<PUSHRGB:0.6,0.9,0.6> 甲" .. POP .. " 乙" },
+        { "刪除線接中文", "~~甲~~\n乙", PLAIN .. "甲乙" },
+        { "粗體接英文", "**甲**\nab", PLAIN .. BOLD .. "甲" .. POP .. " " .. NBSP .. "ab" },
+        { "英文接粗體", "ab\n**乙**", PLAIN .. "ab" .. NBSP .. " " .. BOLD .. "乙" .. POP },
+        { "英文粗體相鄰", "**a**\n**b**", PLAIN .. BOLD .. "a" .. POP .. " " .. NBSP .. " " .. BOLD .. "b" .. POP },
+        { "中文接連結", "甲\n[乙](https://a.b/c)", PLAIN .. "甲 <NBLINK:1> " .. LINK .. "乙" .. POP .. " <NBLINKEND:1>" },
+        { "英文粗體後接只有顏色的一行", "**a**\n<RGB:1,0,0>\nb",
+            PLAIN .. BOLD .. "a" .. POP .. " " .. NBSP .. " <RGB:1,0,0> b" },
+        { "中文粗體中間隔只有顏色的一行", "**甲**\n<RGB:1,0,0>\n**乙**",
+            PLAIN .. BOLD .. "甲" .. POP .. " <RGB:1,0,0> " .. BOLD .. "乙" .. POP },
+        { "圖片隔開兩側的字", "**甲**\n![圖](no.png)乙",
+            PLAIN .. BOLD .. "甲" .. POP .. " " .. NBSP .. " <NBIMG:1> 乙" },
+        { "行內程式碼跨行照舊", "`甲\n乙`",
+            PLAIN .. "<PUSHRGB:1,0.7,0.85> " .. NBSP .. "`甲 乙`" .. NBSP .. POP },
+        { "擴展 B 的漢字", "𠀀\n漢\n𠀀", PLAIN .. "𠀀漢𠀀" },
+        { "跨行的原生 tag 仍轉義", "[<IMAGE:甲\n乙>](https://a.b/c)",
+            PLAIN .. "<NBLINK:1> " .. LINK .. "&lt;IMAGE:甲乙&gt;" .. POP .. " <NBLINKEND:1>" },
+        { "路徑寫壞的圖片照原文顯示", "![圖](甲\n乙)", PLAIN .. "![圖](甲 乙)" },
+        { "連結網址跨行照舊", "[a](https://a.b/甲\n乙)",
+            PLAIN .. "<NBLINK:1> " .. LINK .. "a" .. POP .. " <NBLINKEND:1>" },
+        { "斜體各自成立", "_甲_\n_乙_",
+            PLAIN .. "<PUSHRGB:0.6,0.9,0.6> 甲" .. POP .. " <PUSHRGB:0.6,0.9,0.6> 乙" .. POP },
+        { "行內程式碼各自成立", "`甲`\n`乙`",
+            PLAIN .. "<PUSHRGB:1,0.7,0.85> " .. NBSP .. "`甲`" .. NBSP .. POP
+                .. " <PUSHRGB:1,0.7,0.85> " .. NBSP .. "`乙`" .. NBSP .. POP },
+        { "作者自己打的空白保留", "甲 **乙**\n丙", PLAIN .. "甲" .. NBSP .. " " .. BOLD .. "乙" .. POP .. " 丙" },
+        { "注音", "ㄅ\nㄆ", PLAIN .. "ㄅㄆ" },
+        { "半形韓文", "ﾡ\n漢", PLAIN .. "ﾡ 漢" },
+        { "表情符號", "甲\n😀", PLAIN .. "甲 😀" },
+        { "全形英數", "甲\nＡ", PLAIN .. "甲 Ａ" },
+        { "彎引號接英文", "it’\ns", PLAIN .. "it’ s" },
+        -- 交接範圍：清單、引言、表格維持原樣
+        { "清單續行照舊", "- 甲\n  乙\n- 丙", "<TEXT> <INDENT:20> - 甲 乙 <LINE> <TEXT> <INDENT:20> - 丙" },
+        { "引言續行照舊", "> 甲\n> 乙", "<TEXT> <INDENT:20> <RGB:0.6,0.6,0.6> | 甲 乙" },
+        { "表格列照舊", "甲|乙\n丙|丁", PLAIN .. "甲|乙 丙|丁" },
+    }
+    local index
+    for index = 1, #cases do
+        local case = cases[index]
+        checkEqual(norm(MDParser.parse(case[2]).richText), case[3], "soft break：" .. case[1])
+    end
+
+    local multiline = MDParser.parse("[甲\n乙](https://a.b/c)\n![丙\n丁](no.png)")
+    checkEqual(multiline.links[1].text, "甲乙", "連結文字跨行同樣相接")
+    checkEqual(multiline.images[1].alt, "丙丁", "圖片替代文字跨行同樣相接")
+    check(string.find(multiline.richText, "[\n\r]") == nil, "換行記號不得漏進 RichText（引擎會當成換行）")
+    checkEqual(MDParser.parse("[a](https://a.b/甲\n乙)").links[1].url, "https://a.b/甲 乙", "跨行網址不得默默接起來")
+    checkEqual(MDParser.parse("![甲<b>\n乙](no.png)").images[1].alt, "甲<b> 乙", "替代文字裡的 < > 是字面文字")
+    checkEqual(MDParser.visibleText(MDParser.parse("可見\n規則，**重新**\n發布").richText), "可見規則，重新發布",
+        "搜尋索引要能跨手動換行找到詞")
+
+    -- 遊戲裡的字串以 UTF-16 code unit 索引，離線跑不到那條分支：用 code unit 陣列頂替字串。
+    local env = setmetatable({
+        NBCore = {},
+        getTimestampMs = function() return 0 end,
+        string = setmetatable({
+            len = function(units) return #units end,
+            byte = function(units, at) return units[at] end,
+        }, { __index = string }),
+    }, { __index = _G })
+    local corePath = package.searchpath("NoticeBoard/NBCore", package.path)
+    assert(loadfile(corePath, "t", env))()
+    local edge = env.NBCore.edgeCodePoint
+    checkEqual(edge({ 0x7532, 0xA0 }, true), 0xA0, "UTF-16：NBSP 是獨立的字")
+    checkEqual(edge({ 0x7532, 0x4E59 }, false), 0x7532, "UTF-16：第一個字")
+    checkEqual(edge({ 0x7532, 0xD840, 0xDC01 }, true), 0x20001, "UTF-16：結尾的代理對")
+    checkEqual(edge({ 0xD83D, 0xDE00, 0x7532 }, false), 0x1F600, "UTF-16：開頭的代理對")
+    checkEqual(edge({ 0xDC01 }, true), 0xDC01, "UTF-16：落單的半個代理對不得出錯")
+    checkEqual(NBCore.edgeCodePoint("甲" .. NBSP, true), 0xA0, "測試環境的 NBSP 不得算進前一個字")
+end
 -- 強制換行的續行要保留當層 <INDENT:>，不重印 bullet／引言記號以外的東西
 checkEqual(
     norm(MDParser.safeParse("- 甲  \n  乙").richText),
@@ -3507,6 +3600,22 @@ end)()
     parsed = NBReader.scanCategories()
     checkEqual(#parsed.keys, 0, "純註解的宣告檔不得產生任何分類")
     checkEqual(#parsed.issues, 0, "註解與空行不是錯誤，不得記 issue")
+
+    -- 記事本存的 UTF-8 BOM：第一行就是宣告時不能變成壞 key；公告的第一行標題同理。
+    local BOM = "\239\187\191"
+    diskFiles[CATEGORY_PATH] = BOM .. "10_news|EN|News\n20_rules|EN|Rules"
+    parsed = NBReader.scanCategories()
+    checkEqual(table.concat(parsed.keys, ","), "10_news,20_rules", "BOM 不得吃掉第一個分類")
+    checkEqual(#parsed.issues, 0, "BOM 不是錯誤，不得記 issue")
+    diskFiles[CATEGORY_PATH] = "10_news|EN|News\n" .. BOM .. "20_rules|EN|Rules"
+    checkEqual(table.concat(NBReader.scanCategories().keys, ","), "10_news", "只認檔案開頭的 BOM")
+    scannedNames["NoticeBoard/EN"] = { "bom.txt" }
+    diskFiles["NoticeBoard/EN/bom.txt"] = BOM .. "# Title\nbody"
+    local bomNotice = NBReader.scanLanguage("EN").byId["bom.txt"]
+    checkEqual(bomNotice.title, "Title", "BOM 不得讓第一行標題退回檔名")
+    checkEqual(bomNotice.content, "# Title\nbody", "送給玩家的內容不帶 BOM")
+    diskFiles["NoticeBoard/EN/bom.txt"] = nil
+    clearScanned()
 
     -- 暫時讀不到宣告檔時，輪詢必須沿用上一輪分類；bootstrap 則要停下來，不能誤判空目錄。
     diskFiles[CATEGORY_PATH] = "10_news|EN|News\n20_rules|EN|Rules"
